@@ -21,7 +21,6 @@ import { H264Player } from '../lib/player'
 import { Action, Key, Msg, displayPower, getClipboard, keycode, scroll, sendKey as rawSendKey, setClipboard, simple, text, touch } from '../lib/control'
 import { autoStore, emitAction, inspectAt, record, useAutoState } from '../lib/automation'
 import { MaskLayer } from './MaskLayer'
-import { attachRolling, detachRolling } from '../lib/rollingVideo'
 
 const KEY_NAMES: Record<number, string> = {
   [Key.HOME]: 'Home',
@@ -186,7 +185,6 @@ export function ScreenView(props: Props) {
         })
     )
     playerRef.current = player
-    attachRolling(canvas) // replay buffer for quick bug reports
     const offVideo = window.api.mirror.onVideo((p) => player.push(p))
     const sound = options.audio === true ? new AudioPlayer() : null
     const offAudio = window.api.mirror.onAudio((pcm) => sound?.push(pcm))
@@ -224,7 +222,6 @@ export function ScreenView(props: Props) {
       offNotice()
       sound?.dispose()
       offStatus()
-      detachRolling()
       player.dispose()
       playerRef.current = null
       void window.api.mirror.stop() // scrcpy-server turns the display back on when it exits

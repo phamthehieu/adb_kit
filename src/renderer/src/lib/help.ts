@@ -60,7 +60,7 @@ export const TOPICS: HelpTopic[] = [
     buttons: [
       ['Tên máy (thanh trên cùng)', 'Bấm để chuyển giữa nhiều máy đang cắm. Biểu tượng cáp = USB, sóng = Wi-Fi. Chữ vàng "unauthorized" = chưa bấm Cho phép trên điện thoại.'],
       ['+', 'Kết nối máy qua Wi-Fi (nhập ip:cổng) hoặc ghép đôi Gỡ lỗi không dây (Android 11+).'],
-      ['⚙ (góc phải)', 'Chất lượng mirror: độ phân giải tối đa, bitrate, FPS. Máy tính yếu hoặc mạng Wi-Fi chậm → chọn 1024 / 4 Mbps / 30.'],
+      ['⚙ (góc phải)', 'Chất lượng mirror. Mặc định "Cân bằng" (1024 / 4 Mbps / 30 fps). Máy tính yếu hoặc mạng Wi-Fi chậm → chọn "Nhẹ máy nhất"; cần hình thật mượt → "Mượt và nét".'],
       ['Thanh công cụ', 'Mỗi nút mở một bảng bên cạnh màn hình điện thoại; bấm lại để đóng. Công cụ xếp theo nhóm: Điện thoại (Tệp, Logcat, Shell), Gỡ lỗi (Mạng/API, Dữ liệu, Quyền, Miniapp), Kiểm thử (Tự động test, Tài liệu YC, Độ bền, Hiệu năng, Thông báo, Soát UI, Figma). Nút “Đủ công cụ / Đơn giản” ở góc trên phải chuyển sang chế độ đơn giản: chỉ giữ công cụ chỉ đọc và test (Tự động test, Tài liệu YC, Hiệu năng, Soát UI, Figma, Logcat), hợp cho BA, PM, người mới. Khi cửa sổ hẹp, chỉ công cụ đang mở hiện tên — rê chuột vào biểu tượng để xem tên các nút còn lại. Kéo thanh dọc giữa điện thoại và bảng để đổi độ rộng, bấm đúp để về mặc định.'],
       ['Màn hình "Bạn muốn làm gì?"', 'Khi chưa mở bảng nào, bên phải điện thoại hiện danh sách việc hay làm (test tự động, test tay theo KBKT, đăng nhập sẵn, điền OTP, soát giao diện, xem API, xem log…). Bấm một thẻ để mở đúng công cụ ở đúng tab.'],
       ['Thanh tiêu đề của bảng', 'Mỗi bảng có tên và một dòng mô tả. "Cách dùng" mở đúng mục hướng dẫn của bảng đó; dấu × đóng bảng.'],
@@ -506,14 +506,14 @@ export const TOPICS: HelpTopic[] = [
       'Chọn một testcase ở danh sách bên trái (mở sẵn dòng chưa test đầu tiên). Đọc "Các bước" và "Kết quả mong muốn".',
       'Làm theo các bước trên điện thoại (thao tác ngay trên màn hình mirror).',
       'Bấm Đạt (Alt+1), Lỗi (Alt+2) hoặc Xem xét (Alt+3). Ghi chú gõ ở ô "Ghi chú" trước khi bấm sẽ đi kèm kết quả.',
-      'ADB Kit tự chụp màn hình lúc bấm; với Lỗi kèm thêm log (và crash nếu có) và video khoảng 20 giây vừa rồi. Rồi tự nhảy sang testcase chưa test kế tiếp.',
+      'ADB Kit tự chụp màn hình lúc bấm; với Lỗi kèm thêm log (và crash nếu có) và video khoảng 30 giây vừa rồi. Rồi tự nhảy sang testcase chưa test kế tiếp.',
       'Xong bấm "Ghi vào KBKT": tạo một bản sao file KBKT có cột kết quả đã điền, ô ghi chú là liên kết mở thẳng trang bằng chứng.'
     ],
     buttons: [
       ['Tất cả / Chưa test / Lỗi / Đạt', 'Lọc danh sách; số trong ngoặc là số testcase.'],
       ['Tìm testcase…', 'Lọc theo mã, nhóm hoặc nội dung.'],
       ['Đạt, Lỗi, Xem xét', 'Ghi kết quả (PE = cần xem xét lại / đạt có ngoại lệ). Phím tắt Alt+1 / Alt+2 / Alt+3; Alt+↑ / Alt+↓ đổi testcase.'],
-      ['Lỗi: kèm video 20 giây', 'Khi chấm Lỗi, gắn video màn hình khoảng 20 giây ngay trước đó (cần đang mirror).'],
+      ['Lỗi: kèm video 30 giây', 'Khi chấm Lỗi, gắn video màn hình khoảng 30 giây ngay trước đó (cần đang mirror).'],
       ['Lỗi: kèm log', 'Khi chấm Lỗi / Xem xét, lưu logcat 4000 dòng cuối và bộ đệm crash.'],
       ['Tự chuyển testcase kế', 'Chấm xong tự chọn testcase chưa test tiếp theo.'],
       ['Bằng chứng', 'Mở thư mục Documents\\ADB Kit\\test-tay chứa mọi bằng chứng.'],
@@ -532,7 +532,7 @@ export const TOPICS: HelpTopic[] = [
     },
     faq: [
       ['Báo "CHƯA có bằng chứng"', 'Điện thoại tắt màn hình / mất kết nối nên không chụp được. Kết quả vẫn được ghi; mở khóa máy rồi bấm lại nút kết quả để chụp bù.'],
-      ['Không có video dù đã tick', 'Video chỉ có khi đang mirror và màn hình có chuyển động trong 20 giây vừa rồi.'],
+      ['Không có video dù đã tick', 'Video chỉ có khi đang mirror và màn hình có chuyển động trong 30 giây vừa rồi.'],
       ['Mở link trong Excel không được', 'Giữ nguyên cấu trúc thư mục test-tay khi chuyển máy (file KBKT và các thư mục bằng chứng cạnh nhau); nén cả thư mục để gửi.'],
       ['Kết quả có hiện bên tab Bộ test không?', 'Có — cùng một danh sách; ô "test tay…" của dòng đó hiện đúng kết quả đã chấm.']
     ],
@@ -1026,7 +1026,7 @@ export const TOPICS: HelpTopic[] = [
     summary: 'Một chạm: ảnh, video vừa rồi, log, API, thao tác',
     when: ['Đang test tay thì gặp lỗi — muốn lưu bằng chứng trước khi màn hình đổi.', 'Lỗi thỉnh thoảng mới xảy ra, khó tái hiện lại.'],
     steps: [
-      'Thấy lỗi: bấm "Báo lỗi" hoặc phím F8 ngay. Ảnh màn hình, video 20–40 giây gần nhất, logcat, crash, cây giao diện, API và các thao tác vừa làm được lưu NGAY lúc bấm.',
+      'Thấy lỗi: bấm "Báo lỗi" hoặc phím F8 ngay. Ảnh màn hình, video 30 giây gần nhất, logcat, crash, cây giao diện, API và các thao tác vừa làm được lưu NGAY lúc bấm.',
       'Nhập tiêu đề, chọn mức độ, app (tự điền app đang mở), kết quả thực tế, kết quả mong muốn.',
       'Xem "Các bước tái hiện" (tự ghi từ thao tác trên màn mirror) để kiểm tra.',
       'Bấm "Tạo báo cáo" (Ctrl + Enter). Nội dung lỗi tự được sao chép.',
@@ -1034,7 +1034,7 @@ export const TOPICS: HelpTopic[] = [
     ],
     buttons: [
       ['Các nhãn dưới ảnh', 'Cho biết đã lưu được gì: video bao nhiêu giây, bao nhiêu thao tác, bao nhiêu API / lỗi, có crash không.'],
-      ['Quay sẵn video', 'Luôn giữ 20–40 giây video gần nhất (tốn thêm ~4% một nhân CPU). Bỏ tick nếu máy tính yếu.'],
+      ['Quay sẵn video', 'Luôn giữ 30 giây video gần nhất trong RAM (khoảng 15 MB, gần như không tốn CPU).'],
       ['Mở báo cáo', 'report.html: ảnh, video, thao tác, API, crash, logcat tô màu.'],
       ['Sao chép nội dung', 'Chép lại nội dung lỗi (Markdown).'],
       ['Hủy', 'Bỏ báo cáo — thư mục tạm bị xóa.']
@@ -1053,7 +1053,7 @@ export const TOPICS: HelpTopic[] = [
     summary: 'App crash hay treo là được báo ngay, kèm bằng chứng',
     steps: [
       'Không cần bật gì: khi điện thoại đang hiển thị trong ADB Kit, mọi crash (Java, native) và ANR (app treo) đều được phát hiện qua logcat.',
-      'Ngay lúc đó ADB Kit chụp màn hình, giữ video 20–40 giây trước đó, log và crash; góc dưới bên phải hiện thông báo đỏ.',
+      'Ngay lúc đó ADB Kit chụp màn hình, giữ video 30 giây trước đó, log và crash; góc dưới bên phải hiện thông báo đỏ.',
       'Bấm "Tạo báo cáo lỗi": hộp thoại Báo lỗi mở với tiêu đề và mô tả (tên lỗi, vài dòng stacktrace) điền sẵn. Hoặc bấm X để bỏ qua.'
     ],
     tips: ['Trong lúc chạy test tự động, crash được ghi vào báo cáo của lần chạy thay vì hiện thông báo.', 'App crash liên tục: mỗi app chỉ báo một lần mỗi 30 giây.']
@@ -1067,7 +1067,7 @@ export const TOPICS: HelpTopic[] = [
       'Bấm nút máy quay (cột nút bên trái màn hình điện thoại). Góc trên màn hình hiện "● QUAY 0:12".',
       'Thao tác như bình thường. Bấm lại nút để dừng: video MP4 được lưu vào Videos › ADB Kit; bấm dòng thông báo dưới cùng để mở thư mục.'
     ],
-    tips: ['Video quay bằng screenrecord của điện thoại (đúng độ phân giải máy); quá 3 phút sẽ được chia thành nhiều file.', 'Muốn video NGAY TRƯỚC lúc lỗi: dùng Báo lỗi (F8) — luôn có 20–40 giây gần nhất.'],
+    tips: ['Video quay bằng screenrecord của điện thoại (đúng độ phân giải máy); quá 3 phút sẽ được chia thành nhiều file.', 'Muốn video NGAY TRƯỚC lúc lỗi: dùng Báo lỗi (F8) — luôn có 30 giây gần nhất.'],
     tour: [{ target: '.screen-box .side .iconbtn:nth-child(3)', panel: 'none', title: 'Quay video', body: 'Bấm để bắt đầu / dừng quay màn hình.' }]
   },
   {

@@ -88,6 +88,9 @@ const api = {
     stop: (): Promise<void> => invoke('mirror:stop'),
     control: (bytes: Uint8Array): void => ipcRenderer.send('mirror:control', bytes),
     onVideo: (cb: (p: VideoPacket) => void) => on('mirror:video', cb),
+    /** The last seconds of the screen as MP4 clips (oldest first). */
+    replay: (): Promise<{ data: Uint8Array; startedAt: number; endedAt: number }[]> => invoke('mirror:replay'),
+    setReplay: (on: boolean): void => ipcRenderer.send('mirror:replay-on', on),
     onStatus: (cb: (s: MirrorStatus) => void) => on('mirror:status', cb),
     onAudio: (cb: (pcm: Uint8Array) => void) => on('mirror:audio', cb),
     onNotice: (cb: (text: string) => void) => on('mirror:notice', cb),

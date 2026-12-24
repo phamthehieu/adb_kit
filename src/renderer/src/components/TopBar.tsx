@@ -116,8 +116,16 @@ function ConnectButton() {
   )
 }
 
+/** One choice for how hard the mirror works the PC; the three selects below it fine-tune. */
+const PRESETS: { label: string; maxSize: number; bitRate: number; maxFps: number }[] = [
+  { label: 'Nhẹ máy nhất (720 · 20 fps)', maxSize: 720, bitRate: 2_000_000, maxFps: 20 },
+  { label: 'Cân bằng (1024 · 30 fps)', maxSize: 1024, bitRate: 4_000_000, maxFps: 30 },
+  { label: 'Mượt và nét (1280 · 60 fps)', maxSize: 1280, bitRate: 8_000_000, maxFps: 60 }
+]
+
 function SettingsButton({ options, onOptions }: { options: MirrorOptions; onOptions: (o: MirrorOptions) => void }) {
   const [open, setOpen, ref] = usePopover()
+  const preset = PRESETS.findIndex((p) => p.maxSize === options.maxSize && p.bitRate === options.bitRate && p.maxFps === options.maxFps)
   const sel = <K extends 'maxSize' | 'bitRate' | 'maxFps'>(k: K, label: string, values: [number, string][]) => (
     <label className="field">
       {label}
@@ -136,9 +144,25 @@ function SettingsButton({ options, onOptions }: { options: MirrorOptions; onOpti
       {open && (
         <div className="popover">
           <h4>Mirror màn hình</h4>
+          <label className="field">
+            Mức dùng máy tính
+            <select
+              className="input"
+              value={preset}
+              onChange={(e) => {
+                const p = PRESETS[Number(e.target.value)]
+                if (p) onOptions({ ...options, maxSize: p.maxSize, bitRate: p.bitRate, maxFps: p.maxFps })
+              }}
+            >
+              {PRESETS.map((p, i) => (
+                <option key={i} value={i}>{p.label}</option>
+              ))}
+              {preset < 0 && <option value={-1}>Tùy chỉnh</option>}
+            </select>
+          </label>
           {sel('maxSize', 'Độ phân giải tối đa (cạnh dài)', [[720, '720p'], [1024, '1024'], [1280, '1280'], [1600, '1600'], [1920, '1920'], [0, 'Gốc']])}
           {sel('bitRate', 'Bitrate', [[2_000_000, '2 Mbps'], [4_000_000, '4 Mbps'], [8_000_000, '8 Mbps'], [16_000_000, '16 Mbps']])}
-          {sel('maxFps', 'FPS tối đa', [[30, '30'], [60, '60'], [90, '90'], [120, '120']])}
+          {sel('maxFps', 'FPS tối đa', [[20, '20'], [30, '30'], [60, '60'], [90, '90'], [120, '120']])}
           <label className="field">
             Nguồn hình
             <select

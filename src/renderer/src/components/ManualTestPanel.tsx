@@ -183,7 +183,7 @@ export function ManualTestPanel({ serial }: { serial: string }) {
         <FileSpreadsheet size={34} className="muted-ic" />
         <h3>Test tay theo file KBKT</h3>
         <p>
-          Nhập file KBKT (mẫu BES hoặc BCCS) rồi lần lượt test từng dòng trên điện thoại. Mỗi lần bấm <b>Đạt</b>, <b>Lỗi</b> hay <b>Xem xét</b>, ADB Kit tự chụp màn hình (lỗi thì kèm log và video 20 giây vừa rồi) và gắn liên kết vào đúng ô của KBKT.
+          Nhập file KBKT (mẫu BES hoặc BCCS) rồi lần lượt test từng dòng trên điện thoại. Mỗi lần bấm <b>Đạt</b>, <b>Lỗi</b> hay <b>Xem xét</b>, ADB Kit tự chụp màn hình (lỗi thì kèm log và video 30 giây vừa rồi) và gắn liên kết vào đúng ô của KBKT.
         </p>
         <button className="iconbtn primary" onClick={() => void importKbkt()}>
           <FileSpreadsheet size={14} /> Nhập file KBKT…
@@ -296,8 +296,8 @@ export function ManualTestPanel({ serial }: { serial: string }) {
                 <div className="mt-cap">Ghi chú (đi kèm kết quả)</div>
                 <textarea className="input mt-note" rows={2} placeholder="Ví dụ: Bấm Xác nhận xong màn hình trắng 5 giây rồi báo lỗi 500" value={note} onChange={(e) => setNote(e.target.value)} />
                 <div className="mt-opts">
-                  <label className="check" title="Khi bấm Lỗi, kèm video khoảng 20 giây vừa rồi của màn hình">
-                    <input type="checkbox" checked={opts.video} onChange={(e) => setOpts({ ...opts, video: e.target.checked })} /> Lỗi: kèm video 20 giây
+                  <label className="check" title="Khi bấm Lỗi, kèm video 30 giây vừa rồi của màn hình">
+                    <input type="checkbox" checked={opts.video} onChange={(e) => setOpts({ ...opts, video: e.target.checked })} /> Lỗi: kèm video 30 giây
                   </label>
                   <label className="check" title="Khi bấm Lỗi / Xem xét, kèm logcat (và crash nếu có)">
                     <input type="checkbox" checked={opts.log} onChange={(e) => setOpts({ ...opts, log: e.target.checked })} /> Lỗi: kèm log

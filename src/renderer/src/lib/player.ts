@@ -15,6 +15,9 @@ function codecFromConfig(config: Uint8Array): string {
   return 'avc1.42e01f' // baseline 3.1 fallback
 }
 
+/** Frames waiting for the decoder before it counts as too slow (about a second at 30 fps). */
+const MAX_QUEUE = 30
+
 /** HEVC: Main profile, level 5.1 — the decoder only needs a plausible profile for Annex-B input. */
 const HEVC_CODEC = 'hev1.1.6.L153.B0'
 
@@ -71,6 +74,12 @@ export class H264Player {
       this.requestKeyFrame()
       return
     }
+    // The decoder cannot keep up: jump to a fresh picture rather than show an ever older one.
+    if (!p.key && this.decoder.decodeQueueSize > MAX_QUEUE) {
+      this.waitingKey = true
+      this.requestKeyFrame()
+      return
+    }
     let data = p.data
     if (this.pendingConfig && this.config) {
       // WebCodecs in Annex-B mode wants SPS/PPS in-band with the first key frame.
@@ -101,6 +110,29 @@ export class H264Player {
     this.ctx.drawImage(img, 0, 0, w, h)
   }
 
+  /** Newest decoded picture that is not painted yet. */
+  private next: VideoFrame | null = null
+  private raf = 0
+
+  /**
+   * Paint at most once per screen refresh, always the newest picture. On a slow PC the pictures in
+   * between are skipped instead of queueing up, which would make the mirror lag more and more.
+   */
+  private paint = (): void => {
+    this.raf = 0
+    const frame = this.next
+    this.next = null
+    if (!frame) return
+    const w = frame.displayWidth
+    const h = frame.displayHeight
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w
+      this.canvas.height = h
+    }
+    this.ctx.drawImage(frame, 0, 0)
+    frame.close()
+  }
+
   private lastReset = 0
   /** Ask scrcpy-server to restart the encoder (=> new config + key frame), at most every 2s. */
   private requestKeyFrame(): void {
@@ -119,14 +151,9 @@ export class H264Player {
     let first = true
     const decoder = new VideoDecoder({
       output: (frame) => {
-        const w = frame.displayWidth
-        const h = frame.displayHeight
-        if (this.canvas.width !== w || this.canvas.height !== h) {
-          this.canvas.width = w
-          this.canvas.height = h
-        }
-        this.ctx.drawImage(frame, 0, 0)
-        frame.close()
+        this.next?.close()
+        this.next = frame
+        if (!this.raf) this.raf = requestAnimationFrame(this.paint)
         this.hasVideo = true
         this.frames++
         if (first) {
@@ -158,6 +185,9 @@ export class H264Player {
 
   dispose(): void {
     clearInterval(this.fpsTimer)
+    cancelAnimationFrame(this.raf)
+    this.next?.close()
+    this.next = null
     try {
       this.decoder?.close()
     } catch {

@@ -1,5 +1,6 @@
 import { execFile, spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { connect } from 'node:net'
 import { join } from 'node:path'
 import type { DeviceDetails, DeviceInfo } from '../shared/types'
 
@@ -112,10 +113,46 @@ export async function adbVersion(): Promise<string> {
   return m ? m[1] : r.code === 0 ? 'unknown' : 'not found'
 }
 
+/**
+ * Ask the running adb server for its device list directly. The list is polled all the time, and
+ * starting an adb process for every poll is expensive (above all on Windows). Resolves with null
+ * when the server cannot be asked this way (not running, custom address).
+ */
+function askServerDevices(timeoutMs: number): Promise<string | null> {
+  if (process.env.ADB_SERVER_SOCKET) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const sock = connect({ host: '127.0.0.1', port: Number(process.env.ANDROID_ADB_SERVER_PORT) || 5037 })
+    const chunks: Buffer[] = []
+    const done = (text: string | null): void => {
+      sock.destroy()
+      resolve(text)
+    }
+    sock.setTimeout(timeoutMs, () => done(null))
+    sock.on('error', () => done(null))
+    sock.on('connect', () => sock.write('000ehost:devices-l'))
+    sock.on('data', (b: Buffer) => {
+      chunks.push(b)
+      const all = Buffer.concat(chunks)
+      if (all.length < 8) return
+      // "OKAY", 4 hex digits of length, then the list.
+      if (all.toString('latin1', 0, 4) !== 'OKAY') return done(null)
+      const len = parseInt(all.toString('latin1', 4, 8), 16)
+      if (all.length >= 8 + len) done(all.toString('utf8', 8, 8 + len))
+    })
+    sock.on('close', () => done(null))
+  })
+}
+
 export async function listDevices(): Promise<DeviceInfo[]> {
-  const r = await adb(['devices', '-l'], 10_000)
+  // The adb command also starts the server when it is not running yet.
+  return parseDevices((await askServerDevices(10_000)) ?? (await adb(['devices', '-l'], 10_000)).stdout)
+}
+
+/** Rows of `adb devices -l`, with or without the header the command prints. */
+export function parseDevices(text: string): DeviceInfo[] {
   const out: DeviceInfo[] = []
-  for (const line of r.stdout.split(/\r?\n/).slice(1)) {
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith('List of devices') || line.startsWith('* ')) continue
     const m = /^(\S+)\s+(\S+)(.*)$/.exec(line.trim())
     if (!m) continue
     const [, serial, state, rest] = m

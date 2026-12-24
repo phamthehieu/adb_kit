@@ -83,7 +83,7 @@ export async function captureEvidence(serial: string, root: string, i: EvidenceI
 
   const videos: string[] = []
   ;(i.videos ?? []).forEach((v, k) => {
-    const name = `video-${k + 1}.webm`
+    const name = `video-${k + 1}.mp4`
     writeFileSync(join(dir, name), Buffer.from(v.data))
     videos.push(name)
     files.push(name)

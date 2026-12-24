@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { dirname, relative } from 'node:path'
-import ExcelJS from 'exceljs'
+import type ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 
 /*
@@ -103,7 +103,8 @@ async function load(path: string): Promise<ExcelJS.Workbook> {
     const rels = await zip.file('xl/_rels/workbook.xml.rels')!.async('string')
     zip.file('xl/_rels/workbook.xml.rels', rels.replace(/<Relationship[^>]*calcChain[^>]*\/>/, ''))
   }
-  const wb = new ExcelJS.Workbook()
+  const { default: Excel } = await import('exceljs') // ~30 MB of memory: load it only when a file is opened
+  const wb = new Excel.Workbook()
   await wb.xlsx.load((await zip.generateAsync({ type: 'nodebuffer' })) as unknown as ExcelJS.Buffer)
   return wb
 }

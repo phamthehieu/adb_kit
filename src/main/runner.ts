@@ -177,10 +177,14 @@ export class CrashWatcher {
 
   constructor(
     serial: string,
-    private readonly onCrash: (c: Crash) => void
+    private readonly onCrash: (c: Crash) => void,
+    /** Only receive the few tags crashes are reported under (nobody reads `buffer`). */
+    crashTagsOnly = false
   ) {
+    // Filtering on the phone keeps a chatty log from being sent and parsed around the clock.
+    const filter = crashTagsOnly ? ['AndroidRuntime:E', 'ActivityManager:E', 'DEBUG:V', 'libc:F', '*:S'] : []
     // -T 1: only follow new lines (plus one), so old crashes are not reported again.
-    this.proc = adbSpawn(['-s', serial, 'logcat', '-v', 'threadtime', '-T', '1'])
+    this.proc = adbSpawn(['-s', serial, 'logcat', '-v', 'threadtime', '-T', '1', ...filter])
     this.proc.stdout?.setEncoding('utf8')
     this.proc.stdout?.on('data', (chunk: string) => {
       const lines = (this.partial + chunk).split(/\r?\n/)

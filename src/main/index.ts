@@ -8,6 +8,9 @@ setOwnToolsDir(app.getPath('userData'))
 setStateRoot(join(app.getPath('userData'), 'appstates'))
 setProxyRoot(join(app.getPath('userData'), 'proxy'))
 import { ScrcpySession } from './scrcpy'
+import { ReplayBuffer } from './replay'
+import { VideoGate } from './videoGate'
+import { Msg, simple } from '../shared/control'
 import { checkForUpdate, downloadUpdate, initUpdater, installUpdate, updateInfo } from './updater'
 import { proxyDevicesSeen, proxyStatus, pushProxyCa, setProxyRoot, startPhoneProxy, stopPhoneProxy } from './proxyPhone'
 import { deskDevicesSeen, deskSnapshot, deskStatus, setDeskApk, setDeskConfig, setDeskHelper, startDesk, stopDesk, uninstallDeskApp } from './desk'
@@ -112,6 +115,11 @@ if (!process.argv.includes('--run')) setInterval(pollDevices, 1500)
 
 let mirror: ScrcpySession | null = null
 let mirrorOpts: MirrorOptions | null = null
+/** Last seconds of video for bug reports, and the switch that spares a window nobody sees. */
+let replay: ReplayBuffer | null = null
+let replayOn = true
+let gate: VideoGate | null = null
+const windowHidden = (): boolean => !win || win.isDestroyed() || win.isMinimized() || !win.isVisible()
 const setStatus = (s: MirrorStatus): void => send('mirror:status', s)
 
 // "Show touches" and "sleep on close" are done with adb, never as scrcpy-server arguments:
@@ -162,11 +170,22 @@ async function startMirror(serial: string, opts: MirrorOptions): Promise<void> {
   mirrorOpts = opts
   const session = new ScrcpySession(serial, jarPath, opts)
   mirror = session
+  const buffer = new ReplayBuffer(opts.codec === 'h265' ? 'h265' : 'h264')
+  buffer.setEnabled(replayOn)
+  replay = buffer
+  const videoGate = new VideoGate(
+    (p) => send('mirror:video', p),
+    () => session.sendControl(simple(Msg.ResetVideo))
+  )
+  videoGate.setPaused(windowHidden())
+  gate = videoGate
   setStatus({ state: 'starting', serial })
   session.on('video', (p) => {
     if (process.env.ADBKIT_DEBUG && !(p.kind === 'frame' && !p.key))
       console.log('[mirror]', p.kind, p.kind === 'session' ? `${p.width}x${p.height}` : `${p.data.length}B`, mirror === session)
-    if (mirror === session) send('mirror:video', p)
+    if (mirror !== session) return
+    buffer.push(p)
+    videoGate.push(p)
   })
   session.on('ready', (name) => {
     if (mirror === session) setStatus({ state: 'running', serial, deviceName: name })
@@ -200,6 +219,8 @@ async function startMirror(serial: string, opts: MirrorOptions): Promise<void> {
 function stopMirror(): void {
   const m = mirror
   mirror = null
+  replay = null
+  gate = null
   m?.close()
 }
 
@@ -636,7 +657,7 @@ function registerCrashIpc(): void {
       if (Date.now() - (last.get(key) ?? 0) < 30_000) return
       last.set(key, Date.now())
       send('crash:event', { serial, type: c.type, pkg: c.pkg, summary: c.summary, lines: c.lines.slice(0, 40), at: Date.now() })
-    })
+    }, true)
     bgCrash = { serial, w }
   })
   app.on('will-quit', () => bgCrash?.w.stop())
@@ -939,6 +960,11 @@ function registerIpc(): void {
 
   ipcMain.handle('mirror:start', (_e, serial: string, opts: MirrorOptions) => startMirror(serial, opts))
   ipcMain.handle('mirror:stop', () => endMirror())
+  ipcMain.handle('mirror:replay', () => replay?.clips() ?? [])
+  ipcMain.on('mirror:replay-on', (_e, on: boolean) => {
+    replayOn = on
+    replay?.setEnabled(on)
+  })
   ipcMain.on('mirror:control', (_e, bytes: Uint8Array) => mirror?.sendControl(bytes))
 
   // Auto-rotate would immediately undo a manual rotation (the phone lying flat reads as portrait),
@@ -1042,6 +1068,9 @@ function createWindow(): void {
   })
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
+  // Pictures for a minimized or hidden window are not decoded at all.
+  const visibility = (): void => gate?.setPaused(windowHidden())
+  for (const ev of ['minimize', 'restore', 'hide', 'show'] as const) win.on(ev as 'show', visibility)
   win.on('closed', () => (win = null))
 }
 

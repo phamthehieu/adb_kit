@@ -62,10 +62,20 @@ const FRAMES: Partial<Record<Panel, { icon: React.ReactNode; title: string; desc
   figma: { icon: <Ruler size={16} />, title: 'So với Figma', desc: 'Đo kích thước, khoảng cách của màn hình thật so với thiết kế', help: 'figma' }
 }
 
-const DEFAULT_OPTS: MirrorOptions = { maxSize: 1280, bitRate: 8_000_000, maxFps: 60 }
+const DEFAULT_OPTS: MirrorOptions = { maxSize: 1024, bitRate: 4_000_000, maxFps: 30 }
 const loadOpts = (): MirrorOptions => {
   try {
-    return { ...DEFAULT_OPTS, ...JSON.parse(localStorage.getItem('mirror') ?? '{}') }
+    const saved = JSON.parse(localStorage.getItem('mirror') ?? '{}') as Partial<MirrorOptions>
+    // Once: the old default (1280 / 8 Mbps / 60 fps) was saved along with any other option, so
+    // whoever still has exactly that never chose it. Move them to the lighter default.
+    if (!localStorage.getItem('mirrorLight')) {
+      localStorage.setItem('mirrorLight', '1')
+      if (saved.maxSize === 1280 && saved.bitRate === 8_000_000 && saved.maxFps === 60) {
+        Object.assign(saved, DEFAULT_OPTS)
+        localStorage.setItem('mirror', JSON.stringify(saved))
+      }
+    }
+    return { ...DEFAULT_OPTS, ...saved }
   } catch {
     return DEFAULT_OPTS
   }

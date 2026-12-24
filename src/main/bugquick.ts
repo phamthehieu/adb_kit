@@ -141,7 +141,7 @@ export async function saveBug(id: string, input: BugInput): Promise<BugResult> {
   if (appLines.length) writeFileSync(join(s.dir, 'logcat-app.txt'), appLines.join('\n'))
   if (s.crash) writeFileSync(join(s.dir, 'crash.txt'), s.crash)
   const videos = input.videos.map((v, i) => {
-    const name = input.videos.length > 1 ? `video-${i + 1}.webm` : 'video.webm'
+    const name = input.videos.length > 1 ? `video-${i + 1}.mp4` : 'video.mp4'
     writeFileSync(join(s.dir, name), Buffer.from(v.data))
     return { name, ...v }
   })

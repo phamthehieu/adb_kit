@@ -191,7 +191,7 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
               )}
               {error && <div className="bad">{error}</div>}
               <div className="bug-actions">
-                <label className="mini-check" title="Luôn giữ sẵn 20–40 giây video gần nhất của màn mirror (tốn một ít CPU)">
+                <label className="mini-check" title="Luôn giữ sẵn 30 giây video gần nhất của màn mirror (giữ trong RAM, gần như không tốn CPU)">
                   <input type="checkbox" checked={video} onChange={(e) => toggleVideo(e.target.checked)} /> Quay sẵn video
                 </label>
                 <span className="spacer" />
