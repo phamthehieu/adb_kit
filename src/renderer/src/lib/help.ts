@@ -5,7 +5,7 @@
  */
 
 /** Panels a tour step can open (same ids as App's panels). */
-export type HelpPanel = 'none' | 'files' | 'logcat' | 'shell' | 'net' | 'perm' | 'auto' | 'figma' | 'mini' | 'check' | 'help' | 'install' | 'data' | 'req' | 'stress' | 'perf' | 'push' | 'desk'
+export type HelpPanel = 'none' | 'quick' | 'files' | 'logcat' | 'shell' | 'net' | 'perm' | 'auto' | 'figma' | 'mini' | 'check' | 'help' | 'install' | 'data' | 'req' | 'stress' | 'perf' | 'push' | 'desk'
 
 /** Where a step points: a CSS selector, or a button / label whose text contains `text`. */
 export type Target = string | { text: string; within?: string }
@@ -329,6 +329,33 @@ export const TOPICS: HelpTopic[] = [
     ]
   },
   {
+    id: 'quick',
+    group: 'Kiểm thử',
+    title: 'Kiểm tra nhanh cả app',
+    summary: 'Một nút: tự dùng thử app rồi viết một báo cáo',
+    when: ['Vừa nhận bản build mới, muốn biết ngay có hỏng gì rõ ràng không.', 'Trước khi gửi bản cho người khác test.'],
+    steps: [
+      'Mở app cần test trên điện thoại, đăng nhập sẵn bằng tài khoản test.',
+      'Kiểm thử › Kiểm tra nhanh, chọn kỹ đến đâu (2, 5 hoặc 15 phút) rồi bấm "Bắt đầu kiểm tra". Để điện thoại yên.',
+      'ADB Kit đo thời gian mở app, bấm lần lượt các nút trên từng màn hình, rồi đi lại với cỡ chữ to và với chế độ tối. Crash, API lỗi, RAM, CPU, khung hình giật được ghi trong lúc đó.',
+      'Xong thì cỡ chữ và chế độ sáng tối được trả về như cũ, và hiện kết quả. "Mở báo cáo" để xem đầy đủ ảnh từng màn hình; crash có nút "Báo lỗi" điền sẵn các bước.'
+    ],
+    buttons: [
+      ['Không bấm thêm các nút', 'Các nút có chữ đăng xuất, xóa, thanh toán, mua, chuyển tiền, gọi… luôn được bỏ qua. Thêm chữ khác ở đây, cách nhau dấu phẩy.'],
+      ['Dừng', 'Dừng sớm: vẫn trả máy về như cũ và viết báo cáo cho phần đã làm.']
+    ],
+    faq: [
+      ['Chỉ xem được vài màn hình', 'ADB Kit không điền ô nhập chữ, nên không tự qua được màn đăng nhập. Hãy đăng nhập sẵn, hoặc chọn thời gian dài hơn.'],
+      ['Đang chạy thì rút cáp', 'Cỡ chữ và chế độ tối được trả lại khi cắm lại máy đó và mở ADB Kit.'],
+      ['Không thấy phần chế độ tối', 'Một số máy (vd. Samsung) chỉ cho đổi trong Cài đặt của điện thoại; báo cáo ghi rõ phần bị bỏ qua.']
+    ],
+    tips: ['Đây là kiểm tra tự động để biết chỗ nào cần xem kỹ, không thay cho test theo nghiệp vụ.'],
+    tour: [
+      { target: tool('quick'), panel: 'quick', title: 'Kiểm tra nhanh', body: 'Nằm đầu nhóm Kiểm thử.' },
+      { target: '.qk-go', panel: 'quick', title: 'Bắt đầu', body: 'Bấm rồi để điện thoại yên, xong sẽ có báo cáo.' }
+    ]
+  },
+  {
     id: 'req',
     group: 'Kiểm thử',
     title: 'Tài liệu yêu cầu (BA) → testcase & soát màn hình',
@@ -343,7 +370,7 @@ export const TOPICS: HelpTopic[] = [
       'Mở tab Tài liệu YC, bấm Nhập .docx (hoặc kéo thả file Word vào bảng). File .doc cũ: mở bằng Word → Lưu thành .docx.',
       'Màn hình: chọn màn ở cột trái để xem từng thành phần, loại, cho sửa, bắt buộc và quy tắc (≤ 20 ký tự, dd/MM/yyyy, email…). Bấm một dòng để xem mô tả gốc.',
       'Dấu ⚠ = tài liệu tự mâu thuẫn (ví dụ cột Editable = No nhưng mô tả ghi “cho phép chỉnh sửa”) — nên hỏi lại BA.',
-      'Testcase: lọc theo loại (Giao diện / Validate trường / Xử lý / API), bỏ chọn ca không cần, chọn mẫu BES hoặc BCCS, nhập tiền tố mã, bấm Xuất KBKT.',
+      'Bấm "Test ngay" để chấm luôn các testcase này trong Test tay, không cần xuất Excel. Muốn chọn bớt: mở Testcase, lọc theo loại (Giao diện / Validate trường / Xử lý / API), bỏ chọn ca không cần, chọn mẫu BES hoặc BCCS, nhập tiền tố mã, rồi Test ngay hoặc Xuất KBKT.',
       'Soát trên máy: mở đúng màn hình trên điện thoại, bấm Quét màn hình — ADB Kit đoán màn trong tài liệu và đánh dấu thành phần thấy / không thấy, ô khoá sai, maxlength lệch.',
       'Giá trị thử: ở dòng một ô nhập, bấm nút như “21 ký tự (vượt 1)” để điền thẳng vào ô đó trên điện thoại, rồi xem app có chặn / báo lỗi đúng không.',
       'API: bấm Bắt API (theo dõi app đang mở), thao tác trên app, rồi chọn API trong tài liệu và ô “API trên máy” (ADB Kit tự ghép nếu tài liệu có đường dẫn / tên kiểu find-staff). Bảng đối chiếu cho biết tham số bắt buộc app không gửi, trường trả về sai kiểu, trường thừa / chưa thấy.',
@@ -353,6 +380,7 @@ export const TOPICS: HelpTopic[] = [
     buttons: [
       ['Nhập .docx', 'Đọc tài liệu Word; lưu bản phân tích trên máy này (không gửi đi đâu).'],
       ['Màn hình / API / Testcase / Soát trên máy', 'Bốn góc nhìn của cùng tài liệu.'],
+      ['Test ngay', 'Đưa testcase sang Test tay. Bấm lại sau khi tài liệu đổi: testcase giống hệt giữ kết quả đã chấm.'],
       ['Xuất KBKT', 'Ghi file Excel theo mẫu KBKT (tên file = tên tài liệu đổi tiền tố thành KBKT) vào thư mục báo cáo và mở thư mục.'],
       ['Quét màn hình', 'Đọc chữ và ô nhập đang hiện (giao diện native + WebView miniapp). Không đọc giá trị người dùng đã nhập.'],
       ['✓ / ✗ giá trị thử', '✓ = tài liệu nói phải chấp nhận, ✗ = phải chặn hoặc báo lỗi.'],
@@ -393,12 +421,12 @@ export const TOPICS: HelpTopic[] = [
     when: ['Một luồng phải test lại sau mỗi bản build (đăng nhập, thanh toán…).', 'Cần chạy lặp nhiều lần để bắt lỗi thỉnh thoảng mới xảy ra.'],
     steps: [
       'Mở app cần test trên điện thoại, rồi mở Tự động test › Kịch bản. Kịch bản mới tự nhận app đang test.',
-      'Bấm "Ghi thao tác" (chấm đỏ). Dùng điện thoại bên trái: mỗi chạm, vuốt, cuộn, gõ chữ, Back/Home thành một bước. Chờ dòng "✓ Sẵn sàng" trước mỗi lần chạm để bước được gắn với phần tử (không chỉ toạ độ).',
-      'Bấm "Dừng ghi". Thêm bước kiểm tra: "Soi phần tử" → bấm lên chữ / nút trên điện thoại → chọn "+ Kiểm tra có hiển thị", "+ Kiểm tra không hiển thị", "+ Chờ xuất hiện", "+ Bấm" hoặc "+ Nếu thấy thì bấm".',
+      'Bấm "Ghi thao tác" (chấm đỏ): ADB Kit mở lại app từ đầu. Dùng điện thoại bên trái: mỗi chạm, vuốt, cuộn, gõ chữ, Back/Home thành một bước. Chờ dòng "✓ Sẵn sàng" trước mỗi lần chạm để bước được gắn với phần tử (không chỉ toạ độ).',
+      'Bấm "Dừng ghi": bước kiểm tra cuối (phải thấy chữ mới của màn hình cuối) tự được thêm. Chỗ bạn đã dừng lâu thành bước chờ phần tử xuất hiện. Thêm bước kiểm tra khác: "Soi phần tử" → bấm lên chữ / nút trên điện thoại → chọn "+ Kiểm tra có hiển thị", "+ Kiểm tra không hiển thị", "+ Chờ xuất hiện", "+ Bấm" hoặc "+ Nếu thấy thì bấm".',
       'Muốn chèn cả một tình huống dựng sẵn (mất mạng giữa chừng, app bị giết rồi mở lại, xoay màn hình, từ chối quyền, đo tốc độ mở…): bấm "Mẫu có sẵn" cạnh "Thêm bước". Mẫu chỉ chuẩn bị và chụp màn hình từng giai đoạn; bạn thêm các bước kiểm tra riêng của app vào giữa.',
       'Thêm bước khác bằng nút "Thêm bước": menu chia nhóm (Hay dùng, Thao tác, Chờ & kiểm tra, App & môi trường, Giả lập & API), mỗi mục có mô tả một dòng và ô tìm ở trên cùng.',
       'Bấm vào một bước để mở ô sửa nội dung của nó; các bước còn lại thu gọn một dòng. Biểu tượng màu cho biết nhóm: xanh dương = thao tác, xanh lá = chờ & kiểm tra, tím = app & môi trường, cam = giả lập.',
-      'Lưu kịch bản (biểu tượng đĩa) thành file .json.',
+      'Không cần bấm lưu: kịch bản tự lưu sau mỗi thay đổi (Documents/ADB Kit/tests; bản trước khi sửa nằm trong thư mục ban-cu). Bấm "Mở" để chọn lại từ danh sách, biểu tượng đĩa để lưu một bản sang chỗ khác.',
       'Bấm "Chạy". Theo dõi từng bước xanh / đỏ. Xong sẽ có báo cáo HTML.'
     ],
     buttons: [
@@ -922,7 +950,7 @@ export const TOPICS: HelpTopic[] = [
       'Không cần mở bảng nào: cắm máy là ADB Kit tự chờ mã. Khi có mã mới, ngay dưới màn hình điện thoại hiện mã và nút “Điền”.',
       'Chạm vào ô nhập mã trên điện thoại rồi bấm “Điền”. Thông báo đã có từ trước khi cắm máy bị bỏ qua, nên không điền nhầm mã cũ.',
       'Khi tin nhắn / thông báo có mã tới, mã hiện ở đây (to, màu xanh). Chạm vào ô nhập mã trên điện thoại, rồi bấm "Điền". Hoặc bật "Tự điền" để mã được gõ ngay khi tới.',
-      'Tài khoản test: nhập tên gợi nhớ, số điện thoại / tài khoản, mật khẩu, ghi chú → Thêm. Sau đó chạm ô trên điện thoại rồi bấm "Điền tài khoản" / "Điền mật khẩu".',
+      'Tài khoản test: thêm một lần (tên gợi nhớ, tài khoản, mật khẩu). Sau đó mở màn hình đăng nhập của app và bấm nút chìa khóa cạnh màn hình điện thoại: cả hai ô được điền cùng lúc. Màn hình hỏi tài khoản trước, mật khẩu sau thì bấm lại ở bước thứ hai.',
       'Trong kịch bản tự động: thêm bước "Chờ mã OTP (SMS / thông báo) rồi điền" ngay sau bước chạm vào ô nhập mã.'
     ],
     tips: [
@@ -1031,10 +1059,10 @@ export const TOPICS: HelpTopic[] = [
     when: ['Đang test tay thì gặp lỗi — muốn lưu bằng chứng trước khi màn hình đổi.', 'Lỗi thỉnh thoảng mới xảy ra, khó tái hiện lại.'],
     steps: [
       'Thấy lỗi: bấm "Báo lỗi" hoặc phím F8 ngay. Ảnh màn hình, video 30 giây gần nhất, logcat, crash, cây giao diện, API và các thao tác vừa làm được lưu NGAY lúc bấm.',
-      'Nhập tiêu đề, chọn mức độ, app (tự điền app đang mở), kết quả thực tế, kết quả mong muốn.',
+      'Nhập tiêu đề (để trống thì dùng tiêu đề gợi ý), chọn mức độ, app (tự điền app đang mở), kết quả thực tế, kết quả mong muốn.',
       'Xem "Các bước tái hiện" (tự ghi từ thao tác trên màn mirror) để kiểm tra.',
-      'Bấm "Tạo báo cáo" (Ctrl + Enter). Nội dung lỗi tự được sao chép.',
-      'Dán vào Jira / Redmine / Teams; đính kèm file zip ("Mở thư mục (file zip)").'
+      'Đã kết nối Jira: bấm "Tạo ticket Jira" là xong, ảnh và zip tự đính kèm. Chưa kết nối: bấm "Tạo báo cáo" (Ctrl + Enter), nội dung lỗi tự được sao chép.',
+      'Dùng Redmine / Teams: dán nội dung, đính kèm file zip ("Mở thư mục (file zip)").'
     ],
     buttons: [
       ['Các nhãn dưới ảnh', 'Cho biết đã lưu được gì: video bao nhiêu giây, bao nhiêu thao tác, bao nhiêu API / lỗi, có crash không.'],
@@ -1044,7 +1072,7 @@ export const TOPICS: HelpTopic[] = [
       ['Hủy', 'Bỏ báo cáo — thư mục tạm bị xóa.']
     ],
     faq: [
-      ['"Chưa có API (bật tab Mạng / API)"', 'Mở tab Mạng / API cho app TRƯỚC khi tái hiện lỗi, rồi F8.'],
+      ['"Không có API"', 'API được ghi ở nền với app bản debug. App bản phát hành: bật proxy trong Mạng / API trước khi làm lại lỗi.'],
       ['"Chưa có video (màn hình đứng yên)"', 'Màn hình không đổi trong lúc đó nên không có khung hình mới — ảnh chụp vẫn có.'],
       ['Các bước tái hiện chỉ có toạ độ "Bấm tại 50%, 45%"', 'Đúng: báo lỗi nhanh ghi vị trí bấm; xem video đính kèm để biết bấm vào đâu.']
     ],
@@ -1080,8 +1108,8 @@ export const TOPICS: HelpTopic[] = [
     title: 'Tạo ticket Jira',
     summary: 'Tạo ticket kèm ảnh và zip ngay từ báo cáo lỗi',
     steps: [
-      'Sau khi "Tạo báo cáo" trong hộp thoại Báo lỗi, phần Jira hiện bên dưới nội dung lỗi.',
-      'Lần đầu: nhập Địa chỉ Jira (https://tenteam.atlassian.net), E-mail + API token (Jira Cloud: id.atlassian.com › Security › API tokens) — hoặc để trống e-mail và dùng Personal Access Token (Jira Server / Data Center), Mã dự án (ví dụ TAMMI).',
+      'Đã kết nối một lần thì hộp thoại Báo lỗi có sẵn nút "Tạo ticket Jira". Lần đầu: bấm "Tạo báo cáo", phần Kết nối Jira hiện ra.',
+      'Nhập Địa chỉ Jira (https://tenteam.atlassian.net), E-mail + API token (Jira Cloud: id.atlassian.com › Security › API tokens) — hoặc để trống e-mail và dùng Personal Access Token (Jira Server / Data Center), Mã dự án (ví dụ TAMMI).',
       'Bấm "Kiểm tra kết nối": hiện tên tài khoản, tên dự án và danh sách loại ticket để chọn. Bấm "Lưu".',
       'Bấm "Tạo ticket Jira". Xong bấm "Mở trên Jira" để xem.'
     ],
@@ -1094,7 +1122,7 @@ export const TOPICS: HelpTopic[] = [
       ['Lỗi 404', 'Sai địa chỉ Jira hoặc sai mã dự án.'],
       ['Đã tạo ticket nhưng không đính kèm được', 'File quá lớn hoặc dự án tắt đính kèm — đính kèm tay file zip trong thư mục báo cáo.']
     ],
-    tips: ['Token được mã hóa bằng Windows và chỉ gửi tới địa chỉ Jira đã nhập.']
+    tips: ['Token được mã hóa bằng kho khóa của máy tính và chỉ gửi tới địa chỉ Jira đã nhập.']
   }
 ]
 
@@ -1104,9 +1132,9 @@ export const SHORTCUTS: [string, string][] = [
   ['Chuột giữa', 'Home'],
   ['Ctrl + V', 'Dán chữ từ máy tính vào điện thoại'],
   ['Alt + bấm', 'Thao tác thật khi đang Soi phần tử / Theo dõi Figma'],
-  ['Ctrl + Enter', 'Tạo báo cáo trong hộp thoại Báo lỗi'],
+  ['Ctrl + Enter', 'Tạo báo cáo (hoặc ticket Jira nếu đã kết nối) trong hộp thoại Báo lỗi'],
   ['Alt + 1 / 2 / 3', 'Test tay: chấm Đạt / Lỗi / Xem xét; Alt + ↑ / ↓ đổi testcase'],
-  ['Shift + Lưu', 'Lưu kịch bản / bộ test thành file khác'],
+  ['Shift + Lưu', 'Lưu bộ test thành file khác'],
   ['← → Enter', 'Lùi / tiếp trong "Chỉ cho tôi"'],
   ['Esc', 'Đóng hộp thoại / hướng dẫn']
 ]

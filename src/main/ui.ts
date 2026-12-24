@@ -28,9 +28,26 @@ export async function dumpUi(serial: string): Promise<{ nodes: UiNode[]; width: 
     adbBinary(['-s', serial, 'exec-out', 'uiautomator', 'dump', '/dev/tty'], 20_000),
     shell(serial, 'dumpsys window displays')
   ])
-  const cur = /cur=(\d+)x(\d+)/.exec(disp.stdout)
-  return parseUiXml(buf.toString('utf8'), cur ? [+cur[1], +cur[2]] : null)
+  return parseUiXml(buf.toString('utf8'), displaySize(disp.stdout))
 }
+
+/**
+ * Rotation-aware size of the phone's own screen in `dumpsys window displays`. While the phone is
+ * mirrored the list also has the mirror's virtual display, often first and much smaller.
+ */
+export function displaySize(out: string): [number, number] | null {
+  const at = out.search(/mDisplayId=0\b/)
+  const m = /cur=(\d+)x(\d+)/.exec(at < 0 ? out : out.slice(at)) ?? /cur=(\d+)x(\d+)/.exec(out)
+  return m ? [+m[1], +m[2]] : null
+}
+
+const PASSWORD_LABEL = /mật khẩu|mã pin|^(enter |type )?(your |new )?(password|pin)$/iu
+/**
+ * Native apps report dots, web pages report the password itself. Nothing in the app needs it and
+ * the tree ends up in reports and Jira tickets, so only a hint such as "Mật khẩu" stays readable.
+ */
+const maskPassword = (text: string, hint: string): string =>
+  text === hint || PASSWORD_LABEL.test(text.trim()) ? text : '•'.repeat([...text].length)
 
 /** Parse uiautomator XML; `screen` = real display size in px (else the largest node). */
 export function parseUiXml(out: string, screen: [number, number] | null): { nodes: UiNode[]; width: number; height: number } {
@@ -68,14 +85,16 @@ export function parseUiXml(out: string, screen: [number, number] | null): { node
   if (screen) [width, height] = screen
   const nodes = raw.map(({ a, b, parent }) => ({
     id: a['resource-id'] ?? '',
-    text: a.text ?? '',
+    text: a.password === 'true' ? maskPassword(a.text ?? '', a.hint ?? '') : (a.text ?? ''),
     desc: a['content-desc'] ?? '',
     cls: (a.class ?? '').split('.').pop() ?? '',
     pkg: a.package ?? '',
     clickable: a.clickable === 'true',
     b: [b[0] / width, b[1] / height, b[2] / width, b[3] / height] as [number, number, number, number],
     parent,
-    enabled: a.enabled !== 'false'
+    enabled: a.enabled !== 'false',
+    ...(a.password === 'true' ? { password: true } : {}),
+    ...(a.focused === 'true' ? { focused: true } : {})
   }))
   return { nodes, width, height }
 }

@@ -100,6 +100,19 @@ npm run dist:mac          # ra dist/ADB Kit-<version>-arm64.dmg và -x64.dmg (+ 
 - **Thanh công cụ** gồm 5 nhóm luôn có chữ (Kiểm thử, Giao diện, API & mạng, Dữ liệu app, Điện thoại); mỗi công cụ trong menu có một dòng mô tả.
 - Lệnh `adb shell` ngắn đi thẳng qua adb server thay vì mở một tiến trình adb cho mỗi lần đọc.
 
+## Để app tự làm: kiểm tra nhanh, test ngay, tạo ticket, ghi kịch bản, đăng nhập
+
+- **Kiểm tra nhanh** (thẻ đầu ở màn hình chính, hoặc Kiểm thử › Kiểm tra nhanh). Chọn khoảng 2, 5 hoặc 15 phút rồi bấm một nút. ADB Kit đo thời gian mở app 3 lần, tự đi khắp app, đi lại với chữ to và chế độ tối, soát giao diện, bắt crash (kèm các bước dẫn tới), API lỗi và khung hình giật.
+  - Kết quả là một báo cáo `reports/<thời điểm>_KIEM-TRA-NHANH_<app>/kiem-tra-nhanh.html`.
+  - Không bấm các nút nguy hiểm (xóa, thanh toán, đăng xuất…), không rời khỏi app đang test.
+  - Cỡ chữ và chế độ sáng tối được trả về như cũ khi xong. Nếu app bị tắt ngang, lần mở sau tự trả lại.
+  - Máy chậm nên chọn từ 5 phút: 2 phút có thể chưa đi hết các màn hình.
+- **Tài liệu yêu cầu › Test ngay:** đi thẳng từ file Word của BA sang test tay. File KBKT được tạo sẵn trong `Documents/ADB Kit/test-tay/`.
+- **Báo lỗi:** tiêu đề, các bước và kết quả mong muốn được điền sẵn từ testcase đang test. Khi đã nối Jira, một nút vừa lưu báo cáo vừa tạo ticket.
+- **Kịch bản tự động:** khi ghi, app đang test được mở lại từ đầu, bước chờ được thêm khi người ghi dừng lâu, và bước kiểm tra cuối được thêm khi dừng ghi. Kịch bản tự lưu (bản trước mỗi phiên sửa nằm trong `tests/ban-cu`) và mở lại từ danh sách, không phải tìm file.
+- **Đăng nhập bằng tài khoản test:** nút chìa khóa cạnh điện thoại điền cả tài khoản lẫn mật khẩu, kể cả trong trang web của app. Mật khẩu có dấu thì bàn phím ảo không gõ được.
+- Chữ trong ô mật khẩu luôn bị che trong cây giao diện, nên không lọt vào báo cáo hay ticket.
+
 ## Đợt 2: so sánh ảnh, giả lập lỗi, báo lỗi, chạy từ dòng lệnh
 
 - **So sánh màn hình với ảnh chuẩn** (bước "So sánh màn hình"):
@@ -315,7 +328,7 @@ Tester gặp lỗi khi đang thao tác tay thì bấm **Báo lỗi** trên thanh
 
 - **ảnh màn hình**, **video 30 giây gần nhất** của màn mirror (giữ nguyên video điện thoại gửi sang trong RAM, khoảng 15 MB, không nén lại nên gần như không tốn CPU; chỉ ghi ra đĩa dạng MP4 khi tạo báo cáo; tắt được bằng ô "Quay sẵn video");
 - **các thao tác vừa làm** trên màn mirror (bấm, vuốt, cuộn, gõ chữ, phím) làm "Các bước tái hiện";
-- **logcat** (toàn máy và riêng app), **crash** trong 10 phút gần nhất, **cây giao diện** (`ui.json`), app và màn đang mở;
+- **logcat** (toàn máy và riêng app), **crash** trong 3 phút gần nhất, **cây giao diện** (`ui.json`), app và màn đang mở;
 - **API và lệnh bridge** 5 phút gần nhất kèm lỗi JS, nếu tab **Mạng / API** đang theo dõi app đó (`api.har`, `calls.json`).
 
 Tester chỉ cần nhập tiêu đề, mức độ, kết quả thực tế và mong muốn, rồi bấm **Tạo báo cáo** (Ctrl + Enter). Nội dung lỗi dạng Markdown được **tự sao chép** để dán vào Jira, Redmine hoặc Teams. Báo cáo gồm thư mục `Documents/ADB Kit/reports/<thời điểm>_bao-loi` với `report.html` và một file **zip** để đính kèm ticket. Bấm Hủy thì thư mục tạm bị xóa. Báo cáo cũ được dọn cùng chức năng "Dọn báo cáo cũ".
@@ -399,6 +412,9 @@ Sau khi tạo báo cáo lỗi (F8), bấm **Tạo ticket Jira**: ADB Kit tạo t
 | `src/main/multirun.ts` | chạy bộ test trên nhiều máy + bảng tổng hợp |
 | `src/main/compare.ts` | so sánh 2 lần chạy (so-sanh.html) |
 | `src/main/explore.ts` | tự khám phá app (kham-pha.html) |
+| `src/main/quickcheck.ts`, `src/shared/quick.ts`, `src/renderer/src/components/QuickPanel.tsx` | Kiểm tra nhanh: các chặng, trả máy về như cũ, gom kết quả, báo cáo |
+| `src/main/login.ts`, `src/shared/login.ts`, `src/renderer/src/components/LoginButton.tsx` | tìm ô tài khoản / mật khẩu trên màn hình và điền |
+| `src/shared/recording.ts`, `src/renderer/src/components/ScriptPicker.tsx` | bước chờ / bước kiểm tra tự thêm khi ghi; danh sách kịch bản đã lưu |
 | `src/main/trends.ts` | xu hướng kết quả, test chập chờn (xu-huong.html) |
 | `src/main/applinks.ts` | deep link và màn hình từ manifest |
 | `src/renderer/src/components/ExplorePanel.tsx`, `MapPicker.tsx` | tab Tự khám phá, bản đồ chọn vị trí |

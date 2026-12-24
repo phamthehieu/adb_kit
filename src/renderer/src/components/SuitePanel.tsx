@@ -1,3 +1,4 @@
+import { ScriptPicker } from './ScriptPicker'
 import { useEffect, useState } from 'react'
 import {
   ArrowDown,
@@ -179,17 +180,18 @@ function KbktSection(props: {
                   </span>
                 ) : (
                   <>
-                    <button
-                      className="iconbtn sm-btn"
-                      disabled={running}
+                    <ScriptPicker
+                      label="+ kịch bản"
+                      className="sm-btn"
                       title="Gắn kịch bản tự động kiểm tra testcase này"
-                      onClick={async () => {
-                        const [s] = await window.api.suite.pickScripts()
-                        if (s && !s.error) update(key, { script: s.path, manual: '' })
-                      }}
-                    >
-                      + kịch bản
-                    </button>
+                      disabled={running}
+                      onPick={(p) => update(key, { script: p, manual: '' })}
+                      onBrowse={() =>
+                        void window.api.suite.pickScripts().then(([x]) => {
+                          if (x && !x.error) update(key, { script: x.path, manual: '' })
+                        })
+                      }
+                    />
                     <select
                       className={`input sm res-${r.manual || 'none'}`}
                       value={r.manual ?? ''}
@@ -474,9 +476,14 @@ export function SuitePanel({ serial, opts, currentScriptPath, onEditScript }: Pr
         <button className={`iconbtn ${multi ? 'on' : ''}`} disabled={running || !canRun} onClick={() => setMulti(!multi)} title="Chạy bộ test này trên nhiều điện thoại cùng lúc">
           <Smartphone size={12} /> Nhiều máy…
         </button>
-        <button className={`iconbtn ${suite.items.length === 0 ? 'primary' : ''}`} disabled={running} onClick={() => void window.api.suite.pickScripts().then(addPaths)}>
-          <Plus size={12} /> Thêm kịch bản…
-        </button>
+        <ScriptPicker
+          label="Thêm kịch bản"
+          icon={<Plus size={12} />}
+          className={suite.items.length === 0 ? 'primary' : ''}
+          disabled={running}
+          onPick={(p) => void window.api.suite.scriptInfo([p]).then(addPaths)}
+          onBrowse={() => void window.api.suite.pickScripts().then(addPaths)}
+        />
         {currentScriptPath && (
           <button
             className="iconbtn"

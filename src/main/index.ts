@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, shell as eShell } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, join, resolve as resolvePath } from 'node:path'
+import { basename, dirname, join, resolve as resolvePath } from 'node:path'
 import { adb, adbBinary, adbPath, adbVersion, deviceDetails, installPlatformTools, listDevices, q, setOwnToolsDir, shell } from './adb'
 
 // ADB Kit's own platform-tools copy (downloaded on demand) lives in the user data folder.
@@ -50,7 +50,11 @@ import { MultiRun } from './multirun'
 import { compareReports } from './compare'
 import { writeTrends } from './trends'
 import { appLinks, openActivity } from './applinks'
+import { launchTimed } from './perf'
 import { Explorer, type ExploreOptions } from './explore'
+import { QuickCheck, restoreInterrupted } from './quickcheck'
+import type { QuickOptions } from '../shared/quick'
+import { fillLogin } from './login'
 import type { JiraConf } from '../shared/jira'
 import { cutNetwork, getConfig, restoreConfig, setAppLocale, setConfig } from './devconf'
 import { applyFormFactor, fitPhoneToFigma, getAvailableCutouts, resetFormFactor, scanMatrix } from './formfactors'
@@ -255,12 +259,59 @@ function scriptInfo(path: string): { path: string; name: string; app: string; st
   }
 }
 
+/** Scripts saved in ADB Kit's own folder: listed, saved without a dialog, deleted to the bin. */
+function registerScriptIpc(): void {
+  const backedUp = new Set<string>()
+  const inTests = (path: string): boolean => resolvePath(dirname(path)) === resolvePath(testsDir())
+  ipcMain.handle('auto:list', () => {
+    if (!existsSync(testsDir())) return []
+    return readdirSync(testsDir())
+      .filter((f) => f.toLowerCase().endsWith('.json'))
+      .flatMap((f) => {
+        const path = join(testsDir(), f)
+        const info = scriptInfo(path)
+        return info.error ? [] : [{ ...info, savedAt: statSync(path).mtimeMs }]
+      })
+      .sort((a, b) => b.savedAt - a.savedAt)
+  })
+  ipcMain.handle('auto:autosave', (_e, script: Script, path: string | null) => {
+    mkdirSync(testsDir(), { recursive: true })
+    let target = path && existsSync(dirname(path)) ? path : null
+    if (!target) {
+      const base = script.name.replace(/[^\p{L}\p{N} _-]+/gu, '-').trim().slice(0, 80) || 'kich-ban'
+      for (let i = 1; !target || existsSync(target); i++) target = join(testsDir(), `${base}${i > 1 ? ` (${i})` : ''}.json`)
+      backedUp.add(target)
+    }
+    const text = JSON.stringify(script, null, 2)
+    if (existsSync(target)) {
+      const old = readFileSync(target, 'utf8')
+      if (old === text) return target
+      if (!backedUp.has(target)) {
+        // Saving happens by itself now, so keep the version the tester opened.
+        const dir = join(testsDir(), 'ban-cu')
+        mkdirSync(dir, { recursive: true })
+        writeFileSync(join(dir, `${basename(target, '.json')}_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json`), old)
+        const olds = readdirSync(dir).map((f) => join(dir, f)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)
+        for (const f of olds.slice(100)) rmSync(f, { force: true })
+      }
+    }
+    backedUp.add(target)
+    writeFileSync(target, text)
+    return target
+  })
+  ipcMain.handle('auto:delete', async (_e, path: string) => {
+    if (!inTests(path)) throw new Error('Chỉ xóa được kịch bản trong thư mục của ADB Kit')
+    await eShell.trashItem(path)
+  })
+}
+
 let multiRun: MultiRun | null = null
 let explorer: Explorer | null = null
+let quick: QuickCheck | null = null
 
 function registerExploreIpc(): void {
   ipcMain.handle('explore:start', async (_e, serial: string, pkg: string, opts: ExploreOptions) => {
-    if (runner || suiteRunner || multiRun || explorer) throw new Error('Đang có test chạy')
+    if (runner || suiteRunner || multiRun || explorer || quick) throw new Error('Đang có test chạy')
     const x = new Explorer(serial, pkg, opts, (p) => send('explore:progress', p), reportsRoot())
     explorer = x
     try {
@@ -270,13 +321,26 @@ function registerExploreIpc(): void {
     }
   })
   ipcMain.handle('explore:stop', () => explorer?.stop())
+
+  ipcMain.handle('quick:start', async (_e, serial: string, pkg: string, opts: QuickOptions) => {
+    if (runner || suiteRunner || multiRun || explorer || quick) throw new Error('Đang có test khác chạy')
+    const c = new QuickCheck(serial, pkg, opts, (p) => send('quick:progress', p), reportsRoot())
+    quick = c
+    try {
+      return await c.run()
+    } finally {
+      if (quick === c) quick = null
+    }
+  })
+  ipcMain.handle('quick:stop', () => quick?.stop())
+  ipcMain.handle('quick:restore', (_e, serial: string) => (quick ? false : restoreInterrupted(serial)))
 }
 
 function registerSuiteIpc(): void {
   registerExploreIpc()
   // Same suite on several phones at once.
   ipcMain.handle('suite:run-multi', async (_e, serials: string[], suite: Suite, opts: RunOptions) => {
-    if (runner || suiteRunner || multiRun) throw new Error('Đang có test chạy')
+    if (runner || suiteRunner || multiRun || explorer || quick) throw new Error('Đang có test chạy')
     if (serials.length < 1) throw new Error('Chưa chọn máy nào')
     const m = new MultiRun(serials, suite, opts, () => mirror, (ev) => send('multi:event', ev), reportsRoot(), templatesDir)
     multiRun = m
@@ -288,7 +352,7 @@ function registerSuiteIpc(): void {
   })
   ipcMain.handle('suite:stop-multi', () => multiRun?.stop())
   ipcMain.handle('suite:run', async (_e, serial: string, suite: Suite, opts: RunOptions) => {
-    if (runner || suiteRunner || multiRun) throw new Error('Đang có test chạy')
+    if (runner || suiteRunner || multiRun || explorer || quick) throw new Error('Đang có test chạy')
     const s = new SuiteRunner(serial, suite, opts, () => mirror, (ev) => send('suite:event', ev), reportsRoot(), templatesDir)
     suiteRunner = s
     try {
@@ -324,6 +388,7 @@ function registerSuiteIpc(): void {
     // Next to the evidence folders, so the links inside the KBKT stay short and the folder can be zipped and shared.
     return writeManualResults(suite, join(testTayRoot(), kbktFolder(suite.kbkt.file), 'ket-qua', stamp))
   })
+  registerScriptIpc()
   ipcMain.handle('auto:load', (_e, path: string) => readScript(path))
   ipcMain.handle('suite:open', async () => {
     const r = await dialog.showOpenDialog(win!, {
@@ -498,7 +563,7 @@ function registerInspectIpc(): void {
   registerReportsIpc()
   ipcMain.handle('net:start', (_e, serial: string, pkg: string) => startCapture(serial, pkg))
   ipcMain.handle('proxy:start', (_e, serial: string, decrypt: boolean) =>
-    startPhoneProxy(serial, decrypt, { onCall: (c) => netQueue.push(c), onInfo: (m) => send('net:info', m) })
+    startPhoneProxy(serial, decrypt, { onCall: (c) => (netQueue.push(c), noteCall('', c)), onInfo: (m) => send('net:info', m) })
   )
   ipcMain.handle('proxy:stop', () => stopPhoneProxy())
   ipcMain.handle('proxy:status', () => proxyStatus())
@@ -728,6 +793,7 @@ function registerDataIpc(): void {
   ipcMain.handle('links:list', (_e, serial: string, pkg: string) => appLinks(serial, pkg))
   ipcMain.handle('links:open-activity', (_e, serial: string, pkg: string, activity: string) => openActivity(serial, pkg, activity))
   // OTP: start() remembers the notifications already on the phone; poll() returns new codes.
+  ipcMain.handle('login:fill', (_e, serial: string, user: string, password: string) => fillLogin(serial, user, password))
   ipcMain.handle('otp:start', (_e, serial: string) => void otpWatchers.set(serial, new OtpWatcher(serial)))
   ipcMain.handle('otp:poll', (_e, serial: string) => otpWatchers.get(serial)?.poll() ?? [])
   ipcMain.handle('otp:stop', (_e, serial: string) => void otpWatchers.delete(serial))
@@ -752,6 +818,26 @@ function registerReqDocIpc(): void {
   ipcMain.handle('req:image', (_e, id: string, name: string) => store.image(id, name))
   ipcMain.handle('req:scan', (_e, serial: string) => scanScreen(serial))
   ipcMain.handle('req:fill', (_e, serial: string, value: string, label?: string) => fillValue(serial, value, label))
+  // Straight from the document to "Test tay": the KBKT is written next to the evidence and read back.
+  ipcMain.handle('req:test-now', async (_e, id: string, cases: ReqCase[], meta: { template: string; code: string; author: string; tester: string }) => {
+    const doc = store.get(id)
+    const name = kbktNameOf(doc.file)
+    const dir = join(testTayRoot(), kbktFolder(name), 'nguon')
+    mkdirSync(dir, { recursive: true })
+    const template = templateFor({ template: meta.template } as Suite, templatesDir)
+    const about = { title: doc.title, code: meta.code, author: meta.author, tester: meta.tester }
+    let file = join(dir, name)
+    try {
+      await exportCases(cases, file, template, about)
+    } catch (e) {
+      if (!/EBUSY|EPERM|EACCES/.test((e as NodeJS.ErrnoException).code ?? '')) throw e
+      // Open in Excel: leave that copy alone and write another one.
+      file = join(dir, name.replace(/(\.xlsx)?$/i, `_${Date.now()}.xlsx`))
+      await exportCases(cases, file, template, about)
+    }
+    const { layout, rows } = await readKbkt(file)
+    return { file, layout, rows }
+  })
   ipcMain.handle('req:export-kbkt', async (_e, id: string, cases: ReqCase[], meta: { template: string; code: string; author: string; tester: string }) => {
     const doc = store.get(id)
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
@@ -872,7 +958,7 @@ function registerAutomationIpc(): void {
   ipcMain.handle('ui:dump', (_e, serial: string) => dumpUi(serial))
 
   ipcMain.handle('auto:run', async (_e, serial: string, script: Script, opts: RunOptions) => {
-    if (runner || suiteRunner) throw new Error('Đang có test chạy')
+    if (runner || suiteRunner || multiRun || explorer || quick) throw new Error('Đang có test chạy')
     const r = new Runner(serial, script, opts, () => mirror, (ev) => send('auto:event', ev), reportsRoot())
     runner = r
     try {
@@ -1031,6 +1117,12 @@ function registerIpc(): void {
   ipcMain.handle('logcat:clear', (_e, serial: string) => adb(['-s', serial, 'logcat', '-c']))
   ipcMain.handle('apps:list', (_e, serial: string) => listPackages(serial))
   ipcMain.handle('apps:catalog', (_e, serial: string) => packageCatalog(serial))
+  ipcMain.handle('apps:restart', async (_e, serial: string, pkg: string) => {
+    await shell(serial, `am force-stop ${q(pkg)}`)
+    if (await launchTimed(serial, pkg)) return
+    const r = await shell(serial, `monkey -p ${q(pkg)} -c android.intent.category.LAUNCHER 1`)
+    if (/No activities found|Error/.test(r.stdout + r.stderr)) throw new Error(`không mở được ${pkg}`)
+  })
   ipcMain.handle('apps:foreground', (_e, serial: string) => foregroundPackage(serial))
   ipcMain.handle('apps:debuggable', (_e, serial: string, pkg: string) => isDebuggable(serial, pkg))
   ipcMain.handle('apps:pids', (_e, serial: string, pkg: string) => pidsOf(serial, pkg))

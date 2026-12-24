@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bug, Check, ClipboardCopy, FileText, FolderOpen, Loader2, Video, X } from 'lucide-react'
+import { Bug, Check, ClipboardCopy, FileText, FolderOpen, Loader2, Ticket, Video, X } from 'lucide-react'
 import { describeStep } from '@shared/automation'
 import { SEVERITIES, type BugResult, type BugSnap, type Severity } from '@shared/bug'
 import { recentTrail } from '../lib/automation'
@@ -24,6 +24,13 @@ export interface BugPreset {
   expected?: string
 }
 
+/** A usable title from the evidence alone. */
+function suggestTitle(snap: BugSnap | null, pkg: string): string {
+  const screen = snap?.activity?.split(/[./]/).pop()
+  const what = snap?.crash ? 'App bị crash' : snap?.failedCalls ? `Có ${snap.failedCalls} API lỗi` : 'Lỗi'
+  return `${what}${screen ? ` ở màn hình ${screen}` : pkg ? ` trong app ${pkg}` : ''}`
+}
+
 export function BugDialog({ serial, onClose, preset }: { serial: string; onClose: () => void; preset?: BugPreset }) {
   const [snap, setSnap] = useState<BugSnap | null>(preset?.snap ?? null)
   const [clips, setClips] = useState<Clip[]>(preset?.clips ?? [])
@@ -38,6 +45,13 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
   const [result, setResult] = useState<BugResult | null>(null)
   const [copied, setCopied] = useState(false)
   const [video, setVideo] = useState(rollingEnabled)
+  // Jira project when it is set up: the report can then become a ticket in the same click.
+  const [jira, setJira] = useState('')
+  useEffect(() => void window.api.jira.get().then((s) => setJira(s.conf && s.hasToken ? s.conf.project : ''), () => {}), [])
+  const [toJira, setToJira] = useState(false)
+  const [ticketed, setTicketed] = useState(false)
+  // Nobody has to think of a title: say where it happened, unless the tester types something better.
+  const suggested = suggestTitle(snap, pkg)
   const done = useRef(false)
   const snapId = useRef<string | null>(null)
 
@@ -72,13 +86,15 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
 
   const videoSec = Math.round(clips.reduce((n, c) => n + (c.endedAt - c.startedAt), 0) / 1000)
 
-  const save = async (): Promise<void> => {
+  const save = async (ticket = false): Promise<void> => {
     if (!snap) return
+    if (!title.trim()) setTitle(suggested)
+    setToJira(ticket)
     setSaving(true)
     setError('')
     localStorage.setItem('bugSeverity', severity)
     try {
-      const r = await window.api.bug.save(snap.id, { title: title.trim(), actual: actual.trim(), expected: expected.trim(), severity, pkg, videos: clips, trail })
+      const r = await window.api.bug.save(snap.id, { title: title.trim() || suggested, actual: actual.trim(), expected: expected.trim(), severity, pkg, videos: clips, trail })
       done.current = true
       setResult(r)
       await navigator.clipboard.writeText(r.markdown).then(() => setCopied(true)).catch(() => {})
@@ -98,7 +114,7 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape' && !saving) onClose()
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !result && snap && !saving) void save()
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !result && snap && !saving) void save(!!jira)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -118,10 +134,11 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
         {result ? (
           <div className="bug-done">
             <div className="bug-ok">
-              <Check size={16} /> {copied ? 'Nội dung lỗi đã được sao chép — dán thẳng vào Jira / Redmine / Teams.' : 'Đã lưu báo cáo.'} Đính kèm file zip vào ticket.
+              <Check size={16} />{' '}
+              {ticketed ? 'Báo cáo cũng được lưu trên máy này.' : copied ? 'Đã lưu báo cáo và sao chép nội dung lỗi. Dán vào Jira / Redmine / Teams rồi đính kèm file zip.' : 'Đã lưu báo cáo. Đính kèm file zip vào ticket.'}
             </div>
+            <JiraBox result={result} title={title.trim() || suggested} severity={severity} now={toJira} onCreated={() => setTicketed(true)} />
             <textarea className="input bug-md" readOnly value={result.markdown} />
-            <JiraBox result={result} title={title.trim()} severity={severity} />
             <div className="bug-actions">
               <button className="iconbtn" onClick={() => void navigator.clipboard.writeText(result.markdown).then(() => setCopied(true))}>
                 <ClipboardCopy size={13} /> Sao chép nội dung
@@ -147,7 +164,7 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
                   </span>
                 )}
                 {snap?.errors ? <span className="bug-chip bad">{snap.errors} lỗi JS/WebView</span> : null}
-                {snap?.crash ? <span className="bug-chip bad">App vừa crash</span> : null}
+                {snap?.crash ? <span className="bug-chip bad">App crash trong 3 phút qua</span> : null}
                 {snap && <span className="bug-chip ok">Logcat · cây giao diện</span>}
               </div>
               {snap?.activity && <div className="bug-act muted" title="Màn đang mở">{snap.activity}</div>}
@@ -156,7 +173,7 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
             <div className="bug-form">
               <label>
                 <span>Tiêu đề lỗi</span>
-                <input className="input" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="vd. Bấm Thanh toán không phản hồi" />
+                <input className="input" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={suggested} />
               </label>
               <div className="bug-row">
                 <label>
@@ -197,8 +214,13 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
                 </label>
                 <span className="spacer" />
                 <button className="iconbtn" onClick={onClose} disabled={saving}>Hủy</button>
-                <button className="iconbtn primary" onClick={() => void save()} disabled={!snap || saving} title="Ctrl + Enter">
-                  {saving ? <Loader2 size={13} className="spin" /> : <Bug size={13} />} Tạo báo cáo
+                {jira && (
+                  <button className="iconbtn" onClick={() => void save()} disabled={!snap || saving} title="Lưu báo cáo trên máy này, không gửi đi đâu">
+                    Chỉ lưu báo cáo
+                  </button>
+                )}
+                <button className="iconbtn primary" onClick={() => void save(!!jira)} disabled={!snap || saving} title={jira ? 'Ctrl + Enter. Gửi tiêu đề, mô tả, ảnh và file zip lên Jira của bạn' : 'Ctrl + Enter'}>
+                  {saving ? <Loader2 size={13} className="spin" /> : jira ? <Ticket size={13} /> : <Bug size={13} />} {jira ? `Tạo ticket Jira (${jira})` : 'Tạo báo cáo'}
                 </button>
               </div>
             </div>

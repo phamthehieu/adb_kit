@@ -342,14 +342,16 @@ export function casesOf(doc: ReqDoc): ReqCase[] {
   }
   for (const s of doc.screens) {
     const group = s.title
-    const open = `Mở màn hình ${s.title}`
+    // Documents often title the section "Màn hình Đăng nhập" already.
+    const name = s.title.replace(/^màn hình\s+/iu, '')
+    const open = `Mở màn hình ${name}`
     const shown = s.fields.filter((f) => f.title)
     if (shown.length) {
       add({
         group,
         kind: 'ui',
         screen: s.id,
-        purpose: `Kiểm tra giao diện màn hình ${s.title}`,
+        purpose: `Kiểm tra giao diện màn hình ${name}`,
         steps: numbered([open, 'Quan sát bố cục và các thành phần trên màn hình']),
         expected: clip(`Hiển thị đầy đủ, đúng thứ tự các thành phần theo thiết kế:\n${shown.map((f) => `- ${f.title}${f.type ? ` (${f.type})` : ''}`).join('\n')}`, 1500)
       })

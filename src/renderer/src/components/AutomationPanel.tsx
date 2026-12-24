@@ -42,9 +42,11 @@ import {
   type Step,
   type UiNode
 } from '@shared/automation'
+import { appendRecorded, finalCheck, textsOf } from '@shared/recording'
 import { Key } from '@shared/control'
 import { autoStore, onInspect, onMasksDone, onRecord, useAutoState } from '../lib/automation'
 import { PackagePicker } from './PackagePicker'
+import { ScriptPicker } from './ScriptPicker'
 import { useTab } from '../lib/tools'
 import { setTarget, useTarget } from '../lib/target'
 import { SuitePanel } from './SuitePanel'
@@ -69,30 +71,6 @@ function loadJson<T>(key: string, fallback: T): T {
   } catch {
     return fallback
   }
-}
-
-/** Append a recorded step, merging typing / scrolling and inserting pauses as waits. */
-function appendRecorded(steps: Step[], step: Step, gapMs: number): Step[] {
-  const out = [...steps]
-  const last = out[out.length - 1]
-  if (step.type === 'text' && last?.type === 'text' && gapMs < 1500) {
-    out[out.length - 1] = { ...last, text: last.text + step.text }
-    return out
-  }
-  if (
-    step.type === 'scroll' &&
-    last?.type === 'scroll' &&
-    gapMs < 800 &&
-    Math.sign(last.dy) === Math.sign(step.dy) &&
-    Math.abs(last.x - step.x) < 0.05 &&
-    Math.abs(last.y - step.y) < 0.05
-  ) {
-    out[out.length - 1] = { ...last, dy: last.dy + step.dy }
-    return out
-  }
-  if (out.length && gapMs > 400) out.push({ type: 'wait', ms: Math.min(10_000, Math.round(gapMs / 100) * 100) })
-  out.push(step)
-  return out
 }
 
 const ADDABLE: { key: string; label: string; make: (app: string) => Step }[] = [
@@ -236,9 +214,40 @@ export function AutomationPanel({ serial }: { serial: string }) {
   const [showInfo, setShowInfo] = useState(false)
   const [optsOpen, setOptsOpen] = useState(() => localStorage.getItem("autoOptsOpen") === "1")
 
-  /** "Sửa" from the suite list: load that script file here. */
+  /* ------------------------------------------------------------ saving */
+
+  // Scripts save themselves a moment after every change, and before another one is opened.
+  const latest = useRef({ script, path, dirty })
+  latest.current = { script, path, dirty }
+  const saving = useRef<Promise<void>>(Promise.resolve())
+  const flush = (): Promise<void> => {
+    saving.current = saving.current.then(async () => {
+      const { script: s, path: at, dirty: changed } = latest.current
+      if (!changed || !s.steps.length) return
+      const p = await window.api.automation.autosave(s, at)
+      localStorage.setItem('autoPath', p)
+      if (latest.current.path === at) latest.current.path = p
+      setPath((cur) => (cur === at ? p : cur))
+      // Changed again while writing: the next round saves that.
+      if (latest.current.script === s) {
+        latest.current.dirty = false
+        setDirty(false)
+      }
+      setSaveError('')
+    }).catch((e: Error) => setSaveError(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')))
+    return saving.current
+  }
+  const [saveError, setSaveError] = useState('')
+  useEffect(() => {
+    if (!dirty || !script.steps.length) return
+    const t = setTimeout(() => void flush(), 1200)
+    return () => clearTimeout(t)
+  }, [dirty, script]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => void flush(), []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Load a saved script here (from the list, or "Sửa" in the suite). */
   const editFromSuite = async (p: string): Promise<void> => {
-    if (dirty && script.steps.length && !(await ask('Kịch bản đang mở có thay đổi chưa lưu.\n\nBỏ qua thay đổi và mở kịch bản khác?', { danger: true, ok: 'Bỏ thay đổi' }))) return
+    await flush()
     try {
       const s = await window.api.automation.load(p)
       setScriptState({ ...emptyScript(), ...s })
@@ -293,6 +302,8 @@ export function AutomationPanel({ serial }: { serial: string }) {
   const dumpTimer = useRef(0)
   /** A fresh screen dump is available: the next tap will be tied to an element. */
   const [targetsReady, setTargetsReady] = useState(false)
+  /** Texts of the screen recording started on: the closing check must be about something new. */
+  const startTexts = useRef<Set<string> | null>(null)
 
   useEffect(() => {
     if (!auto.recording) return
@@ -307,6 +318,7 @@ export function AutomationPanel({ serial }: { serial: string }) {
           const d = await window.api.automation.dumpUi(serial)
           if (token === actionCount.current) {
             dumpCache.current = { nodes: d.nodes, token }
+            startTexts.current ??= textsOf(d.nodes)
             setTargetsReady(true)
           }
         } catch {
@@ -477,20 +489,18 @@ export function AutomationPanel({ serial }: { serial: string }) {
     }
   }
 
-  const save = async (as: boolean): Promise<void> => {
-    const p = await window.api.automation.save(script, as ? null : path)
-    if (p) {
-      setPath(p)
-      localStorage.setItem('autoPath', p)
-      setDirty(false)
-      pushLog('ok', `Đã lưu ${p}`)
-    }
+  /** A copy somewhere else (to send to a colleague…); ADB Kit keeps working on its own file. */
+  const saveCopy = async (): Promise<void> => {
+    const p = await window.api.automation.save(script, null)
+    if (p) pushLog('ok', `Đã lưu một bản vào ${p}`)
   }
   const open = async (): Promise<void> => {
+    await flush()
     try {
       const r = await window.api.automation.open()
       if (!r) return
-      setScript(() => ({ ...emptyScript(), ...r.script }))
+      setScriptState({ ...emptyScript(), ...r.script })
+      localStorage.setItem('autoScript', JSON.stringify(r.script))
       setPath(r.path)
       localStorage.setItem('autoPath', r.path)
       setDirty(false)
@@ -500,8 +510,10 @@ export function AutomationPanel({ serial }: { serial: string }) {
     }
   }
   const newScript = async (): Promise<void> => {
-    if (script.steps.length && dirty && !(await ask('Bỏ kịch bản hiện tại?\n\nCác thay đổi chưa lưu sẽ mất.', { danger: true, ok: 'Bỏ và tạo mới' }))) return
-    setScript(() => ({ ...emptyScript(), app: target.pkg || script.app }))
+    await flush()
+    const fresh = { ...emptyScript(), app: target.pkg || script.app }
+    setScriptState(fresh)
+    localStorage.setItem('autoScript', JSON.stringify(fresh))
     setPath(null)
     localStorage.removeItem('autoPath')
     setDirty(false)
@@ -521,7 +533,44 @@ export function AutomationPanel({ serial }: { serial: string }) {
     else insert({ type: 'assert', target, visible: kind === 'assert' })
   }
 
-  const toggleRecord = (): void => autoStore.set({ recording: !auto.recording, inspecting: false, highlight: null })
+  const [recBusy, setRecBusy] = useState('')
+  const startRecord = async (): Promise<void> => {
+    startTexts.current = null
+    const app = script.app || target.pkg
+    if (!script.steps.length && app) {
+      // Begin where every replay begins: the app's first screen.
+      setRecBusy('Đang mở app từ đầu…')
+      const at = new Date()
+      const name = script.name === emptyScript().name ? `${app.split('.').pop()} ${at.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }).replace('/', '-')} ${at.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h')}` : script.name
+      setScript((s) => ({ ...s, app, name, steps: [{ type: 'stopApp', pkg: app }, { type: 'launch', pkg: app, clear: false }] }))
+      await window.api.apps.restart(serial, app).catch((e: Error) => pushLog('warn', `Chưa mở được app: ${e.message}`))
+      setRecBusy('')
+    }
+    autoStore.set({ recording: true, inspecting: false, highlight: null })
+  }
+  /** Stop, and end the script with a check that the flow really got to the last screen. */
+  const stopRecord = async (): Promise<void> => {
+    autoStore.set({ recording: false, inspecting: false, highlight: null })
+    const steps = latest.current.script.steps
+    const acted = steps.some((s) => s.type === 'tap' || s.type === 'text' || s.type === 'longpress')
+    const last = steps[steps.length - 1]
+    if (!acted || last?.type === 'assert' || last?.type === 'waitFor') return
+    setRecBusy('Đang thêm bước kiểm tra cuối…')
+    try {
+      const d = await window.api.automation.dumpUi(serial)
+      const typed = steps.flatMap((s) => (s.type === 'text' ? [s.text] : []))
+      const found = finalCheck(d.nodes, latest.current.script.app, startTexts.current ?? new Set(), typed)
+      if (found) {
+        setScript((s) => ({ ...s, steps: [...s.steps, { type: 'waitFor', target: found, timeoutMs: 15_000 }] }))
+        pushLog('ok', `Đã tự thêm bước kiểm tra cuối: phải thấy ${selectorLabel(found)}. Không đúng ý thì xóa hoặc sửa bước đó.`)
+      } else pushLog('info', 'Màn hình cuối không có chữ nào mới để tự kiểm tra. Bấm “Soi phần tử” rồi chọn thứ cần thấy.')
+    } catch {
+      pushLog('info', 'Chưa đọc được màn hình cuối nên chưa thêm bước kiểm tra. Bấm “Soi phần tử” để thêm.')
+    } finally {
+      setRecBusy('')
+    }
+  }
+  const toggleRecord = (): void => void (auto.recording ? stopRecord() : startRecord())
   const toggleInspect = (): void => {
     autoStore.set({ inspecting: !auto.inspecting, recording: false, highlight: null })
     setPicked(null)
@@ -993,10 +1042,14 @@ export function AutomationPanel({ serial }: { serial: string }) {
               onChange={(e) => setScript((s) => ({ ...s, name: e.target.value }))}
               title={path ?? 'chưa lưu'}
             />
-            {dirty && <span className="muted-ic" title="có thay đổi chưa lưu">●</span>}
-            <button className="iconbtn" title="Kịch bản mới" disabled={running} onClick={newScript}><FilePlus2 size={14} /> <span className="btn-t">Mới</span></button>
-            <button className="iconbtn" title="Mở kịch bản (.json)" disabled={running} onClick={open}><FolderOpen size={14} /> <span className="btn-t">Mở</span></button>
-            <button className="iconbtn" title="Lưu (Shift+click: lưu thành file khác)" onClick={(e) => void save(e.shiftKey || !path)}><Save size={14} /> <span className="btn-t">Lưu</span></button>
+            {script.steps.length > 0 && (
+              <span className={`auto-saved ${saveError ? 'bad' : 'muted'}`} title={saveError || path || ''}>
+                {saveError ? 'Chưa lưu được' : dirty ? 'Đang lưu…' : path ? 'Đã tự lưu' : ''}
+              </span>
+            )}
+            <ScriptPicker label={<span className="btn-t">Mở</span>} icon={<FolderOpen size={14} />} title="Chọn trong các kịch bản đã lưu" current={path} disabled={running || auto.recording} onPick={(p) => void editFromSuite(p)} onBrowse={() => void open()} />
+            <button className="iconbtn" title="Kịch bản mới (kịch bản đang mở đã được tự lưu)" disabled={running || auto.recording} onClick={() => void newScript()}><FilePlus2 size={14} /> <span className="btn-t">Mới</span></button>
+            <button className="iconbtn ghost" title="Lưu một bản sang chỗ khác để gửi người khác" aria-label="Lưu một bản sang chỗ khác" disabled={!script.steps.length} onClick={() => void saveCopy()}><Save size={14} /></button>
           </>
         )}
       </div>
@@ -1006,7 +1059,7 @@ export function AutomationPanel({ serial }: { serial: string }) {
       ) : tab === 'manual' ? (
         <ManualTestPanel serial={serial} />
       ) : tab === 'suite' ? (
-        <SuitePanel serial={serial} opts={opts} currentScriptPath={dirty ? null : path} onEditScript={editFromSuite} />
+        <SuitePanel serial={serial} opts={opts} currentScriptPath={path} onEditScript={editFromSuite} />
       ) : (
       <>
       <div className="auto-row">
@@ -1044,7 +1097,7 @@ export function AutomationPanel({ serial }: { serial: string }) {
             <Play size={12} /> Chạy
           </button>
         )}
-        <button className={`iconbtn ${auto.recording ? 'rec-on' : ''}`} disabled={running} onClick={toggleRecord} title="Ghi lại các thao tác chạm, vuốt, gõ phím… trên màn hình điện thoại">
+        <button className={`iconbtn ${auto.recording ? 'rec-on' : ''}`} disabled={running || !!recBusy} onClick={toggleRecord} title="Ghi lại các thao tác chạm, vuốt, gõ phím… trên màn hình điện thoại">
           <span className="rec-dot" /> {auto.recording ? 'Dừng ghi' : 'Ghi thao tác'}
         </button>
         <button className={`iconbtn ${auto.inspecting ? 'on' : ''}`} disabled={running} onClick={toggleInspect} title="Bấm vào một phần tử trên màn hình để xem và tạo bước kiểm tra">
@@ -1108,6 +1161,11 @@ export function AutomationPanel({ serial }: { serial: string }) {
         </div>
       )}
 
+      {recBusy && (
+        <div className="auto-meta muted">
+          <Loader2 size={11} className="spin" /> {recBusy}
+        </div>
+      )}
       {auto.recording && (
         <div className="auto-meta">
           {targetsReady ? (
@@ -1151,10 +1209,10 @@ export function AutomationPanel({ serial }: { serial: string }) {
           <div className="steps-empty start">
             <div className="start-title">Bắt đầu một kịch bản</div>
             <div className="start-cards">
-              <button className="start-card" disabled={running} onClick={toggleRecord}>
+              <button className="start-card" disabled={running || !!recBusy} onClick={toggleRecord}>
                 <span className="start-ico rec"><span className="rec-dot" /></span>
                 <b>Ghi thao tác</b>
-                <span>Dùng điện thoại bên trái: mỗi lần chạm, vuốt, gõ chữ, bấm Back/Home thành một bước.</span>
+                <span>ADB Kit mở lại app từ đầu, rồi mỗi lần bạn chạm, vuốt, gõ chữ thành một bước. Bước chờ và bước kiểm tra cuối tự thêm, kịch bản tự lưu.</span>
               </button>
               <button className="start-card" disabled={running} onClick={toggleInspect}>
                 <span className="start-ico"><Crosshair size={18} /></span>

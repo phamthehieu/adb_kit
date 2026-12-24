@@ -148,7 +148,8 @@ export function lintUi({ nodes, width, height, density, image }: LintInput): UiI
       if (!r) continue
       const large = hdp(n.b) >= 30
       const need = large ? 3 : 4.5
-      if (r.ratio < need) {
+      // Colours are rounded to 16 levels: leave borderline values (Android's own hint grey) alone.
+      if (r.ratio < need * 0.95) {
         out.push({
           kind: 'contrast',
           level: r.ratio < 3 ? 'bad' : 'warn',
@@ -206,7 +207,9 @@ function contrastOf(img: ImageData, b: B): { ratio: number; fg: string; bg: stri
   const bgL = lum(...rgb(bgQ))
   let best: { q: number; ratio: number } | null = null
   for (const [q, nPix] of sorted.slice(1)) {
-    if (nPix / total < 0.02) break // anti-aliasing noise
+    // Smoothed edges are never more contrasting than the text itself, so the threshold can be low:
+    // a short word on a wide button covers about 1% of it.
+    if (nPix < 3 || nPix / total < 0.002) break
     const L = lum(...rgb(q))
     const ratio = (Math.max(L, bgL) + 0.05) / (Math.min(L, bgL) + 0.05)
     if (!best || ratio > best.ratio) best = { q, ratio }

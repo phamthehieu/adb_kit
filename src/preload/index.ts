@@ -21,6 +21,7 @@ import type {
   RunEvent,
   RunOptions,
   Script,
+  SavedScript,
   ScriptInfo,
   Suite,
   SuiteEvent,
@@ -41,6 +42,8 @@ import type { JiraCheck, JiraConf, JiraIssue, JiraState } from '../shared/jira'
 import type { DataFile, DbResult, DbTable, MmkvEntry, PrefEntry } from '../shared/appdata'
 import type { AppLink, AppScreen } from '../main/applinks'
 import type { ExploreOptions, ExploreProgress } from '../main/explore'
+import type { LoginResult } from '../shared/login'
+import type { QuickOptions, QuickProgress, QuickResult } from '../shared/quick'
 import type { ReqCase, ReqDoc, ReqDocInfo, ScreenScan } from '../shared/reqdoc'
 import type { ApiProbeRun, ApiRequest, ApiResponse, SavedApiItem } from '../shared/apilab'
 import type { MatrixItem } from '../shared/formfactors'
@@ -114,6 +117,8 @@ const api = {
     list: (serial: string): Promise<string[]> => invoke('apps:list', serial),
     catalog: (serial: string): Promise<{ all: string[]; user: string[] }> => invoke('apps:catalog', serial),
     foreground: (serial: string): Promise<string | null> => invoke('apps:foreground', serial),
+    /** Stop the app and open it again at its first screen. */
+    restart: (serial: string, pkg: string): Promise<void> => invoke('apps:restart', serial, pkg),
     /** Debug build: API calls and app data can be read. */
     debuggable: (serial: string, pkg: string): Promise<boolean> => invoke('apps:debuggable', serial, pkg),
     pids: (serial: string, pkg: string): Promise<number[]> => invoke('apps:pids', serial, pkg)
@@ -138,6 +143,18 @@ const api = {
       invoke('files:pull', serial, remote, isDir)
   },
 
+  login: {
+    /** Fill the account and password fields of the login screen that is open. */
+    fill: (serial: string, user: string, password: string): Promise<LoginResult> => invoke('login:fill', serial, user, password)
+  },
+  quick: {
+    start: (serial: string, pkg: string, opts: QuickOptions): Promise<QuickResult> => invoke('quick:start', serial, pkg, opts),
+    stop: (): Promise<void> => invoke('quick:stop'),
+    /** Undo what a check that was cut off left behind on this phone. */
+    restore: (serial: string): Promise<boolean> => invoke('quick:restore', serial),
+    onProgress: (cb: (p: QuickProgress) => void) => on('quick:progress', cb)
+  },
+
   automation: {
     dumpUi: (serial: string): Promise<{ nodes: UiNode[]; width: number; height: number }> => invoke('ui:dump', serial),
     run: (serial: string, script: Script, opts: RunOptions): Promise<void> => invoke('auto:run', serial, script, opts),
@@ -146,6 +163,11 @@ const api = {
     open: (): Promise<{ path: string; script: Script } | null> => invoke('auto:open'),
     load: (path: string): Promise<Script> => invoke('auto:load', path),
     save: (script: Script, path: string | null): Promise<string | null> => invoke('auto:save', script, path),
+    /** Without a dialog; path null = a new file in ADB Kit's folder. Returns where it is. */
+    autosave: (script: Script, path: string | null): Promise<string> => invoke('auto:autosave', script, path),
+    list: (): Promise<SavedScript[]> => invoke('auto:list'),
+    /** Move a script of ADB Kit's folder to the bin. */
+    remove: (path: string): Promise<void> => invoke('auto:delete', path),
     openReportsDir: (): Promise<string> => invoke('auto:reports-dir'),
     compareRuns: (): Promise<string | null> => invoke('auto:compare'),
     trends: (): Promise<string> => invoke('auto:trends'),
@@ -320,6 +342,8 @@ const api = {
     image: (id: string, name: string): Promise<string> => invoke('req:image', id, name),
     scan: (serial: string): Promise<ScreenScan> => invoke('req:scan', serial),
     fill: (serial: string, value: string, label?: string): Promise<string> => invoke('req:fill', serial, value, label),
+    /** The test cases as a KBKT that "Test tay" can open right away. */
+    testNow: (id: string, cases: ReqCase[], meta: { template: string; code: string; author: string; tester: string }): Promise<KbktImport> => invoke('req:test-now', id, cases, meta),
     exportKbkt: (id: string, cases: ReqCase[], meta: { template: string; code: string; author: string; tester: string }): Promise<string> =>
       invoke('req:export-kbkt', id, cases, meta)
   },

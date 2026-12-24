@@ -5,6 +5,7 @@ import { PaneHandle } from './PaneHandle'
 import { useTarget } from '../lib/target'
 import { useOtp, setOtpOn, setOtpAutoFill } from '../lib/otp'
 import { typeOnPhone } from '../lib/typing'
+import { logIn, saveAccounts, useAccounts, type Account } from '../lib/accounts'
 import { useTab } from '../lib/tools'
 import { TargetName } from './TargetBar'
 import { ask } from '../lib/dialog'
@@ -12,32 +13,13 @@ import { AppStateTab } from './AppStatePanel'
 
 /* ------------------------------------------------------------ OTP + accounts */
 
-interface Account {
-  label: string
-  user: string
-  password: string
-  note: string
-}
-
-const loadAccounts = (): Account[] => {
-  try {
-    return JSON.parse(localStorage.getItem('testAccounts') ?? '[]') as Account[]
-  } catch {
-    return []
-  }
-}
-
 function OtpTab({ serial }: { serial: string }) {
   const { on: watching, autoFill: auto, hits } = useOtp()
   const [msg, setMsg] = useState('')
-  const [accounts, setAccounts] = useState<Account[]>(loadAccounts)
+  const { list: accounts, busy } = useAccounts()
   const [form, setForm] = useState<Account>({ label: '', user: '', password: '', note: '' })
   const [addOpen, setAddOpen] = useState(false)
 
-  const saveAccounts = (l: Account[]): void => {
-    setAccounts(l)
-    localStorage.setItem('testAccounts', JSON.stringify(l))
-  }
   const fill = async (t: string, what: string): Promise<void> => {
     await typeOnPhone(serial, t)
     setMsg(`Đã điền ${what} — nhớ chạm vào ô cần nhập trên điện thoại trước`)
@@ -93,7 +75,7 @@ function OtpTab({ serial }: { serial: string }) {
         <div className="mini-head">
           <KeyRound size={14} />
           <b>Tài khoản test</b>
-          <span className="muted">lưu trên máy tính này — một chạm là điền vào ô đang chọn</span>
+          <span className="muted">mở màn hình đăng nhập của app rồi bấm Điền đăng nhập, hoặc nút chìa khóa cạnh điện thoại</span>
         </div>
         {accounts.map((a, i) => (
           <div key={i} className="acc-row">
@@ -104,9 +86,20 @@ function OtpTab({ serial }: { serial: string }) {
                 {a.note ? ` · ${a.note}` : ''}
               </span>
             </div>
-            <button className="iconbtn" onClick={() => void fill(a.user, 'tài khoản')}>Điền tài khoản</button>
+            <button
+              className="iconbtn primary"
+              disabled={busy}
+              title="Tự tìm ô tài khoản và ô mật khẩu trên màn hình đang mở rồi điền cả hai"
+              onClick={() => {
+                setMsg('Đang điền…')
+                void logIn(serial, a).then((r) => setMsg(r.text))
+              }}
+            >
+              Điền đăng nhập
+            </button>
+            <button className="iconbtn ghost" title="Gõ tài khoản vào ô đang chọn trên điện thoại" onClick={() => void fill(a.user, 'tài khoản')}>Chỉ tài khoản</button>
             {a.password && (
-              <button className="iconbtn" onClick={() => void fill(a.password, 'mật khẩu')}>Điền mật khẩu</button>
+              <button className="iconbtn ghost" title="Gõ mật khẩu vào ô đang chọn trên điện thoại" onClick={() => void fill(a.password, 'mật khẩu')}>Chỉ mật khẩu</button>
             )}
             <button
               className="iconbtn ghost"
@@ -120,7 +113,7 @@ function OtpTab({ serial }: { serial: string }) {
             </button>
           </div>
         ))}
-        {accounts.length === 0 && <div className="muted dt-note">Chưa có tài khoản nào. Thêm tài khoản test để điền vào app bằng một chạm (chạm vào ô cần nhập trên điện thoại trước).</div>}
+        {accounts.length === 0 && <div className="muted dt-note">Chưa có tài khoản nào. Thêm một lần, sau đó chỉ cần một nút là điền cả tài khoản và mật khẩu.</div>}
         <div className="acc-add-head">
           <button className={`iconbtn ${addOpen || accounts.length === 0 ? 'on' : ''}`} onClick={() => setAddOpen(!addOpen)} aria-expanded={addOpen || accounts.length === 0}>
             <Plus size={12} /> Thêm tài khoản

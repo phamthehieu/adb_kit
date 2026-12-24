@@ -2,7 +2,7 @@ import type { ChildProcess } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { adb, adbBinary, adbSpawn, deviceDetails, q, shell } from './adb'
-import { dumpUi } from './ui'
+import { displaySize, dumpUi } from './ui'
 import { centerDistance, isWebSelector, parseDisplay, webHitsToNodes, type WebUnit } from '../shared/webFind'
 import { ScreenRecorder } from './recorder'
 import { WebViewInspector } from './webview'
@@ -124,8 +124,7 @@ class AdbInput implements Input {
   private async px(x: number, y: number): Promise<[number, number]> {
     if (!this.size) {
       const r = await shell(this.serial, 'dumpsys window displays')
-      const m = /cur=(\d+)x(\d+)/.exec(r.stdout)
-      this.size = m ? [+m[1], +m[2]] : [1080, 1920]
+      this.size = displaySize(r.stdout) ?? [1080, 1920]
     }
     return [Math.round(x * this.size[0]), Math.round(y * this.size[1])]
   }
@@ -173,6 +172,8 @@ export class CrashWatcher {
   private proc: ChildProcess | null = null
   readonly buffer: string[] = []
   private partial = ''
+  /** Lines removed from the front of `buffer` so far. */
+  private dropped = 0
   private pendingFatal = -1
 
   constructor(
@@ -195,8 +196,18 @@ export class CrashWatcher {
 
   private push(line: string): void {
     this.buffer.push(line)
-    if (this.buffer.length > 5000) this.buffer.splice(0, 1000)
+    if (this.buffer.length > 5000) {
+      this.buffer.splice(0, 1000)
+      this.dropped += 1000
+      if (this.pendingFatal >= 0) this.pendingFatal -= 1000
+    }
     const i = this.buffer.length - 1
+    // Lines are read again a moment later, when older ones may have been dropped meanwhile.
+    const since = this.dropped
+    const from = (at: number, n: number): string[] => {
+      const k = Math.max(0, at - (this.dropped - since))
+      return this.buffer.slice(k, k + n)
+    }
     if (line.includes('FATAL EXCEPTION')) {
       this.pendingFatal = i
       return
@@ -208,7 +219,7 @@ export class CrashWatcher {
         this.pendingFatal = -1
         // Let the stack trace arrive before capturing it.
         setTimeout(() => {
-          const lines = this.buffer.slice(at, at + 80).filter((l) => /AndroidRuntime/.test(l))
+          const lines = from(at, 80).filter((l) => /AndroidRuntime/.test(l))
           const exc = lines.find((l) => /(Exception|Error)\b/.test(l) && !/FATAL EXCEPTION|Process:/.test(l))
           this.onCrash({ type: 'crash', pkg: m[1].split(':')[0], summary: clean(exc ?? lines[0] ?? line), lines })
         }, 800)
@@ -218,7 +229,7 @@ export class CrashWatcher {
     const anr = /ANR in ([\w.:]+)/.exec(line)
     if (anr) {
       setTimeout(() => {
-        const lines = this.buffer.slice(i, i + 30)
+        const lines = from(i, 30)
         const reason = lines.find((l) => /Reason:/.test(l))
         this.onCrash({ type: 'anr', pkg: anr[1].split(':')[0], summary: clean(reason ?? line), lines })
       }, 800)
@@ -228,7 +239,7 @@ export class CrashWatcher {
     // app_process = a helper started over adb (the mirror's own server…), never the app under test.
     if (native && native[1] !== 'app_process' && /DEBUG/.test(line)) {
       setTimeout(() => {
-        const lines = this.buffer.slice(Math.max(0, i - 3), i + 57).filter((l) => /DEBUG|libc/.test(l))
+        const lines = from(Math.max(0, i - 3), 60).filter((l) => /DEBUG|libc/.test(l))
         const sig = lines.find((l) => /signal \d+/.test(l))
         this.onCrash({ type: 'native', pkg: native[1].split(':')[0], summary: clean(sig ?? line), lines })
       }, 800)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseUiXml } from '../ui'
+import { displaySize, parseUiXml } from '../ui'
 
 const node = (attrs: string, children = ''): string => (children ? `<node ${attrs}>${children}</node>` : `<node ${attrs} />`)
 const xml = (body: string): string => `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">${body}</hierarchy>`
@@ -67,5 +67,33 @@ describe('parseUiXml (uiautomator dump)', () => {
   it('reports the tool message when there is no hierarchy, and an empty tree', () => {
     expect(() => parseUiXml('ERROR: could not get idle state.\n', null)).toThrow('could not get idle state')
     expect(() => parseUiXml(xml(node('bounds="[0,0][0,0]"')), null)).toThrow('empty UI hierarchy')
+  })
+})
+
+describe('displaySize (dumpsys window displays)', () => {
+  const section = (id: number, size: string): string => `  Display: mDisplayId=${id}\n    init=${size} 420dpi cur=${size} app=${size} rng=1x1-2x2\n`
+
+  it("reads the phone's own screen, not the mirror's virtual display listed before it", () => {
+    expect(displaySize(section(22, '460x1024') + section(0, '1080x2400'))).toEqual([1080, 2400])
+    expect(displaySize(section(0, '2400x1080') + section(22, '460x1024'))).toEqual([2400, 1080])
+  })
+
+  it('falls back to the only size there is', () => {
+    expect(displaySize('init=720x1280 cur=720x1280')).toEqual([720, 1280])
+    expect(displaySize('')).toBeNull()
+  })
+})
+
+describe('password fields', () => {
+  const text = (attrs: string): string => parseUiXml(xml(node(`class="android.widget.EditText" password="true" bounds="[0,0][100,50]" ${attrs}`)), null).nodes[0].text
+
+  it('never keeps the password a web page reports', () => {
+    expect(text('text="Mat khau@1"')).toBe('••••••••••')
+    expect(text('text="••••"')).toBe('••••')
+  })
+
+  it('keeps the hint, which scripts look for', () => {
+    expect(text('text="Mật khẩu"')).toBe('Mật khẩu')
+    expect(text('text="Nhập OTP" hint="Nhập OTP"')).toBe('Nhập OTP')
   })
 })

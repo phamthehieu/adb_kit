@@ -25,10 +25,11 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
-  SquareTerminal
+  SquareTerminal,
+  Zap
 } from 'lucide-react'
 
-export type Panel = 'none' | 'files' | 'logcat' | 'shell' | 'install' | 'auto' | 'net' | 'perm' | 'figma' | 'mini' | 'check' | 'help' | 'data' | 'req' | 'stress' | 'perf' | 'push' | 'desk'
+export type Panel = 'none' | 'quick' | 'files' | 'logcat' | 'shell' | 'install' | 'auto' | 'net' | 'perm' | 'figma' | 'mini' | 'check' | 'help' | 'data' | 'req' | 'stress' | 'perf' | 'push' | 'desk'
 
 /** One thing a tester can open: a panel, and which tab of it. `apilab` is a window, not a panel. */
 export interface Tool {
@@ -55,6 +56,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
     name: 'Kiểm thử',
     icon: <ClipboardCheck size={15} />,
     tools: [
+      { id: 'quick', panel: 'quick', icon: <Zap size={i} />, name: 'Kiểm tra nhanh', desc: 'Một nút: tự dùng thử cả app rồi viết báo cáo' },
       { id: 'manual', panel: 'auto', tab: ['autoTab', 'manual'], icon: <ClipboardCheck size={i} />, name: 'Test tay theo KBKT', desc: 'Bấm Đạt / Lỗi, bằng chứng tự lưu và gắn vào Excel' },
       { id: 'script', panel: 'auto', tab: ['autoTab', 'script'], icon: <Bot size={i} />, name: 'Kịch bản tự động', desc: 'Ghi thao tác một lần, chạy lại bao nhiêu lần cũng được' },
       { id: 'suite', panel: 'auto', tab: ['autoTab', 'suite'], icon: <ListChecks size={i} />, name: 'Bộ test', desc: 'Chạy nhiều kịch bản liền nhau, xuất KBKT' },
@@ -121,6 +123,19 @@ const TAB_EVENT = 'adbkit:tab'
 export function showTab(key: string, value: string): void {
   localStorage.setItem(key, value)
   window.dispatchEvent(new CustomEvent(TAB_EVENT, { detail: key }))
+}
+
+const OPEN_EVENT = 'adbkit:open'
+
+/** Open a tool from inside another one. */
+export function openPanel(panel: Panel, tab?: [string, string]): void {
+  if (tab) showTab(tab[0], tab[1])
+  window.dispatchEvent(new CustomEvent<Panel>(OPEN_EVENT, { detail: panel }))
+}
+export function onOpenPanel(cb: (p: Panel) => void): () => void {
+  const h = (e: Event): void => cb((e as CustomEvent<Panel>).detail)
+  window.addEventListener(OPEN_EVENT, h)
+  return () => window.removeEventListener(OPEN_EVENT, h)
 }
 
 /** Tab of a panel: remembered, and changeable from the toolbar while the panel is open. */

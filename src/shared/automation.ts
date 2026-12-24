@@ -23,6 +23,9 @@ export interface UiNode {
   /** Index of the nearest visible ancestor in the same list (-1 = root). */
   parent?: number
   enabled?: boolean
+  /** Password input. */
+  password?: boolean
+  focused?: boolean
 }
 
 export type Step =
@@ -211,6 +214,11 @@ export interface ScriptInfo {
   app: string
   steps: number
   error?: string
+}
+
+/** A script in ADB Kit's own folder. */
+export interface SavedScript extends ScriptInfo {
+  savedAt: number
 }
 
 export type CaseState = 'pending' | 'running' | 'passed' | 'failed' | 'crashed' | 'stopped'

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AppWindow, BellRing, Bot, Bug, Database, Eye, FileText, FlaskConical, FolderTree, Gauge, Hammer, HelpCircle, MonitorSmartphone, Network, Ruler, ScanEye, ScrollText, ShieldCheck, Smartphone, SquareTerminal, TriangleAlert, Unplug, Wifi, X } from 'lucide-react'
+import { AppWindow, BellRing, Bot, Bug, Database, Eye, FileText, FlaskConical, FolderTree, Gauge, Hammer, HelpCircle, MonitorSmartphone, Network, Ruler, ScanEye, ScrollText, ShieldCheck, Smartphone, SquareTerminal, TriangleAlert, Unplug, Wifi, X, Zap } from 'lucide-react'
 import type { DeviceDetails, DeviceInfo, InstallFlags, MirrorOptions } from '@shared/types'
 import { TopBar } from './components/TopBar'
 import { UpdateChip } from './components/UpdateBox'
@@ -31,13 +31,14 @@ import { PanelFrame } from './components/PanelFrame'
 import { StressPanel } from './components/StressPanel'
 import { PerfPanel } from './components/PerfPanel'
 import { PushPanel } from './components/PushPanel'
+import { QuickPanel } from './components/QuickPanel'
 import { DeskPanel } from './components/DeskPanel'
 import { Launchpad } from './components/Launchpad'
 import { DialogHost, tell } from './lib/dialog'
 import { withTransition } from './lib/motion'
 import { ToolBar } from './components/ToolBar'
 import { TargetBar } from './components/TargetBar'
-import { showTab, type Panel, type Tool } from './lib/tools'
+import { onOpenPanel, showTab, type Panel, type Tool } from './lib/tools'
 import { useTarget, watchTarget } from './lib/target'
 import { netStore, startNet, stopNet, useNet } from './lib/net'
 import { useOtp, watchOtp } from './lib/otp'
@@ -45,14 +46,15 @@ import { perfStore, stopPerf } from './lib/perf'
 import { forgetCatalog } from './lib/apps'
 
 const LEFT_PANELS: Panel[] = ['files', 'perm']
-const RIGHT_PANELS: Panel[] = ['logcat', 'shell', 'auto', 'net', 'figma', 'mini', 'check', 'help', 'data', 'req', 'stress', 'perf', 'push', 'desk']
+const RIGHT_PANELS: Panel[] = ['quick', 'logcat', 'shell', 'auto', 'net', 'figma', 'mini', 'check', 'help', 'data', 'req', 'stress', 'perf', 'push', 'desk']
 /** "Chế độ đơn giản" (BA, PM, người mới): only tools that read or test, nothing that changes the phone's settings or data. */
-const SIMPLE_PANELS: Panel[] = ['auto', 'req', 'check', 'figma', 'perf', 'logcat', 'help']
-const SIMPLE_TOOLS = ['manual', 'script', 'suite', 'explore', 'req', 'perf', 'scan', 'conf', 'matrix', 'figma', 'logcat']
+const SIMPLE_PANELS: Panel[] = ['quick', 'auto', 'req', 'check', 'figma', 'perf', 'logcat', 'help']
+const SIMPLE_TOOLS = ['quick', 'manual', 'script', 'suite', 'explore', 'req', 'perf', 'scan', 'conf', 'matrix', 'figma', 'logcat']
 type Status = { text: string; error?: boolean; path?: string } | null
 
 /** Title bar of each tool panel: name, what it is for, and the guide topic behind "Cách dùng". */
 const FRAMES: Partial<Record<Panel, { icon: React.ReactNode; title: string; desc: string; help: string }>> = {
+  quick: { icon: <Zap size={16} />, title: 'Kiểm tra nhanh', desc: 'Tự dùng thử cả app: crash, giao diện, API lỗi, hiệu năng, một báo cáo', help: 'quick' },
   files: { icon: <FolderTree size={16} />, title: 'Tệp trên điện thoại', desc: 'Duyệt, tải lên, tải về, tạo thư mục, xóa', help: 'files' },
   logcat: { icon: <ScrollText size={16} />, title: 'Logcat', desc: 'Log thời gian thực, lọc theo app, mức log, từ khóa', help: 'logcat' },
   shell: { icon: <SquareTerminal size={16} />, title: 'Shell', desc: 'Chạy lệnh adb shell ngay trong app', help: 'shell' },
@@ -195,6 +197,8 @@ export function App() {
   const testing = useAutoState().running
   useEffect(() => {
     if (!active || !ready) return
+    // A quick check that was cut off (cable out, ADB Kit closed) left big text or dark mode on.
+    void window.api.quick.restore(active).then((done) => done && setStatus({ text: 'Đã trả cỡ chữ và chế độ sáng tối về như trước lần kiểm tra nhanh bị ngắt' }), () => {})
     return watchTarget(active)
   }, [active, ready])
   useEffect(() => {
@@ -303,6 +307,7 @@ export function App() {
     setSimple(next)
     if (next && panel !== 'none' && !SIMPLE_PANELS.includes(panel)) go('none')
   }
+  useEffect(() => onOpenPanel((p) => go(p)), [])
   const openTool = (t: Tool): void => {
     if (t.tab) showTab(t.tab[0], t.tab[1])
     if (t.panel === 'apilab') setApiLabOpen(true)
@@ -507,6 +512,7 @@ export function App() {
             {panel === 'perf' && frame('perf', <ErrorBoundary key="perf" name="Panel Hiệu năng" className="panel wide"><PerfPanel serial={device.serial} /></ErrorBoundary>)}
             {panel === 'push' && frame('push', <ErrorBoundary key="push" name="Panel Thông báo" className="panel wide"><PushPanel serial={device.serial} /></ErrorBoundary>)}
             {panel === 'desk' && frame('desk', <ErrorBoundary key="desk" name="Panel Bảng theo dõi" className="panel wide"><DeskPanel serial={device.serial} /></ErrorBoundary>)}
+            {panel === 'quick' && frame('quick', <ErrorBoundary key="quick" name="Kiểm tra nhanh" className="panel wide"><QuickPanel serial={device.serial} /></ErrorBoundary>)}
             {panel === 'stress' && frame('stress', <ErrorBoundary key="stress" name="Panel Độ bền" className="panel wide"><StressPanel serial={device.serial} /></ErrorBoundary>)}
             {panel === 'check' && frame('check', <ErrorBoundary key="check" name="Panel Soát UI" className="panel wide"><CheckPanel serial={device.serial} /></ErrorBoundary>)}
             {panel === 'mini' &&

@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, ExternalLink, Loader2, Settings2, Ticket } from 'lucide-react'
 import type { BugResult, Severity } from '@shared/bug'
 import type { JiraCheck, JiraConf, JiraIssue, JiraState } from '@shared/jira'
 
 const EMPTY: JiraConf = { url: '', email: '', project: '', issueType: 'Bug', usePriority: true }
 
-/** "Create Jira ticket" for a saved bug report, with a one-time setup form. */
-export function JiraBox({ result, title, severity }: { result: BugResult; title: string; severity: Severity }) {
+/**
+ * "Create Jira ticket" for a saved bug report, with a one-time setup form.
+ * `now`: the tester already pressed "Tạo ticket Jira" in the report form, so create it right away.
+ */
+export function JiraBox({ result, title, severity, now, onCreated }: { result: BugResult; title: string; severity: Severity; now?: boolean; onCreated?: () => void }) {
   const [state, setState] = useState<JiraState | null>(null)
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState<JiraConf>(EMPTY)
@@ -65,12 +68,20 @@ export function JiraBox({ result, title, severity }: { result: BugResult; title:
     setError('')
     try {
       setIssue(await window.api.jira.create({ summary: title, markdown: result.markdown, severity, dir: result.dir }))
+      onCreated?.()
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setBusy(null)
     }
   }
+
+  const started = useRef(false)
+  useEffect(() => {
+    if (!now || !ready || started.current) return
+    started.current = true
+    void create()
+  }, [now, ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!state) return null
 
@@ -164,7 +175,7 @@ export function JiraBox({ result, title, severity }: { result: BugResult; title:
     <div className="jira-box">
       <div className="bug-actions">
         <button className="iconbtn primary" disabled={!!busy} onClick={() => void create()}>
-          {busy === 'create' ? <Loader2 size={13} className="spin" /> : <Ticket size={13} />} Tạo ticket Jira ({state.conf!.project})
+          {busy === 'create' ? <><Loader2 size={13} className="spin" /> Đang tạo ticket…</> : <><Ticket size={13} /> {error ? 'Thử tạo lại' : 'Tạo ticket Jira'} ({state.conf!.project})</>}
         </button>
         <span className="muted">kèm ảnh màn hình + file zip · {state.conf!.issueType}</span>
         <span className="spacer" />

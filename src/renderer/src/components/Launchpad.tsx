@@ -1,4 +1,4 @@
-import { BellRing, Bot, ClipboardCheck, Gauge, Database, FileText, Hammer, KeyRound, MessageSquareText, Network, ScanEye, ScrollText, ShieldCheck, BookOpen } from 'lucide-react'
+import { BellRing, Bot, ClipboardCheck, Gauge, Database, FileText, Hammer, KeyRound, MessageSquareText, Network, ScanEye, ScrollText, ShieldCheck, BookOpen, Zap } from 'lucide-react'
 
 interface Task {
   icon: React.ReactNode
@@ -50,6 +50,13 @@ export function Launchpad({ onOpen, only }: { onOpen: (panel: string, prefs?: Re
       <h2>Bạn muốn làm gì?</h2>
       <div className="l-sub">Chọn một việc, ADB Kit mở đúng công cụ cho bạn. Điện thoại đã sẵn sàng ở bên trái.</div>
       {only && <div className="l-sub">Đang ở <b>chế độ đơn giản</b> — chỉ hiện công cụ chỉ đọc và test. Bấm “Đơn giản” trên thanh công cụ để hiện đủ.</div>}
+      <button className="l-card l-hero" onClick={() => onOpen('quick')}>
+        <span className="l-ico"><Zap size={20} /></span>
+        <span className="l-txt">
+          <b>Kiểm tra nhanh cả app</b>
+          <span>Một nút: ADB Kit tự dùng thử app, tìm crash, lỗi giao diện, API lỗi, đo hiệu năng rồi viết báo cáo</span>
+        </span>
+      </button>
       <div className="l-cap">Kiểm thử</div>
       <div className="l-grid">{test.map(card)}</div>
       {debug.length > 0 && <div className="l-cap">Gỡ lỗi</div>}

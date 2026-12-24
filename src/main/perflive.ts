@@ -69,6 +69,19 @@ export async function liveSample(serial: string, pkg: string, t0: number): Promi
   return sample
 }
 
+/** A reader with its own memory, so it never disturbs (or is disturbed by) the Hiệu năng panel. */
+export function liveReader(serial: string, pkg: string): () => Promise<LiveSample> {
+  let last: Prev | undefined
+  const t0 = Date.now()
+  return async () => {
+    const r = await shell(serial, REMOTE(pkg), 15_000)
+    const now = Date.now()
+    const { sample, next } = parseLive(r.stdout, last, now, now - t0)
+    last = next
+    return sample
+  }
+}
+
 export function liveReset(serial: string, pkg: string): void {
   prev.delete(key(serial, pkg))
 }

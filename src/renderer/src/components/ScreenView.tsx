@@ -21,6 +21,7 @@ import { AudioPlayer } from '../lib/audio'
 import { H264Player } from '../lib/player'
 import { Action, Key, Msg, displayPower, getClipboard, keycode, scroll, sendKey as rawSendKey, setClipboard, simple, text, touch } from '../lib/control'
 import { autoStore, emitAction, inspectAt, record, useAutoState } from '../lib/automation'
+import { LoginButton } from './LoginButton'
 import { MaskLayer } from './MaskLayer'
 import { fillOtp, otpStore, useOtp } from '../lib/otp'
 
@@ -541,6 +542,7 @@ export function ScreenView(props: Props) {
           >
             {recBusy ? <Loader2 size={15} className="spin" /> : <Video size={15} />}
           </button>
+          <LoginButton serial={serial} disabled={locked} onStatus={onStatus} />
           <button className="iconbtn" title="Kéo thanh thông báo" disabled={locked} onClick={ctl(Msg.ExpandNotifications)}><Bell size={15} /></button>
         </div>
 

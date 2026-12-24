@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Check, CheckSquare, FileSpreadsheet, FileText, Loader2, PenLine, ScanSearch, Square, Trash2, Upload, X } from 'lucide-react'
+import { ClipboardCheck, AlertTriangle, Check, CheckSquare, FileSpreadsheet, FileText, Loader2, PenLine, ScanSearch, Square, Trash2, Upload, X } from 'lucide-react'
 import {
   casesOf,
   fieldWarnings,
@@ -20,6 +20,7 @@ import { conformIssues } from '@shared/reqapi'
 import { ApiLive, CaptureBar, reportFor, useCapture, type Capture } from './ReqApiLive'
 import { PaneHandle } from './PaneHandle'
 import { ask } from '../lib/dialog'
+import { testByHand } from '../lib/suiteStore'
 
 /**
  * BA requirement documents (TLNV / MTYCTD .docx): what each screen / API must do, test cases
@@ -313,6 +314,33 @@ function ApisTab({ doc, cap }: { doc: ReqDoc; cap: Capture }) {
 
 const KIND_LABEL: Record<ReqCase['kind'], string> = { ui: 'Giao diện', field: 'Validate trường', flow: 'Xử lý / luồng', api: 'API' }
 
+/** Template, code and names the KBKT is written with (remembered between documents). */
+const metaOf = (doc: ReqDoc): { template: string; code: string; author: string; tester: string } => {
+  const author = localStorage.getItem('reqAuthor') ?? ''
+  return { template: localStorage.getItem('reqTpl') ?? 'BES', code: localStorage.getItem(`reqCode:${doc.id}`) ?? (doc.code ? `PYC${doc.code}` : 'TC'), author, tester: author }
+}
+
+/** From the document straight to marking test cases, no Excel step in between. */
+function TestNow({ doc, cases, onError }: { doc: ReqDoc; cases: ReqCase[]; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState(false)
+  const go = async (): Promise<void> => {
+    setBusy(true)
+    onError('')
+    try {
+      await testByHand(await window.api.req.testNow(doc.id, cases, metaOf(doc)))
+    } catch (e) {
+      onError(`Chưa mở được Test tay: ${(e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <button className="iconbtn primary" disabled={busy || !cases.length} onClick={() => void go()} title="Mở Test tay với các testcase này: bấm Đạt / Lỗi, bằng chứng tự lưu">
+      {busy ? <Loader2 size={13} className="spin" /> : <ClipboardCheck size={13} />} Test ngay ({cases.length})
+    </button>
+  )
+}
+
 function CasesTab({ doc, cases }: { doc: ReqDoc; cases: ReqCase[] }) {
   const [off, setOff] = useState<Set<string>>(new Set())
   const [kinds, setKinds] = useState<Set<ReqCase['kind']>>(new Set(['ui', 'field', 'flow', 'api']))
@@ -337,9 +365,6 @@ function CasesTab({ doc, cases }: { doc: ReqDoc; cases: ReqCase[] }) {
     })
 
   const exportIt = async (): Promise<void> => {
-    localStorage.setItem('reqTpl', tpl)
-    localStorage.setItem(`reqCode:${doc.id}`, code)
-    localStorage.setItem('reqAuthor', author)
     setBusy(true)
     setMsg('')
     try {
@@ -375,16 +400,17 @@ function CasesTab({ doc, cases }: { doc: ReqDoc; cases: ReqCase[] }) {
         <input className="input rq-search" placeholder="Lọc…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="rq-bar">
-        <select className="input" value={tpl} onChange={(e) => setTpl(e.target.value)} title="Mẫu KBKT">
+        <select className="input" value={tpl} onChange={(e) => { setTpl(e.target.value); localStorage.setItem('reqTpl', e.target.value) }} title="Mẫu KBKT">
           <option value="BES">Mẫu KBKT BES</option>
           <option value="BCCS">Mẫu KBKT BCCS</option>
         </select>
-        <input className="input" style={{ width: 120 }} value={code} onChange={(e) => setCode(e.target.value)} title="Tiền tố mã testcase" />
-        <input className="input" style={{ width: 130 }} value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="Người thực hiện" />
+        <input className="input" style={{ width: 120 }} value={code} onChange={(e) => { setCode(e.target.value); localStorage.setItem(`reqCode:${doc.id}`, e.target.value) }} title="Tiền tố mã testcase" />
+        <input className="input" style={{ width: 130 }} value={author} onChange={(e) => { setAuthor(e.target.value); localStorage.setItem('reqAuthor', e.target.value) }} placeholder="Người thực hiện" />
         <span className="spacer" />
-        <button className="iconbtn primary" disabled={busy || !picked.length} onClick={() => void exportIt()}>
+        <button className="iconbtn" disabled={busy || !picked.length} onClick={() => void exportIt()}>
           {busy ? <Loader2 size={13} className="spin" /> : <FileSpreadsheet size={13} />} Xuất KBKT ({picked.length})
         </button>
+        <TestNow doc={doc} cases={picked} onError={setMsg} />
       </div>
       {msg && <div className="rq-msg">{msg}</div>}
       <div className="rq-case-list">
@@ -610,6 +636,7 @@ export function ReqPanel({ serial }: { serial: string }) {
             <button className={tab === 'check' ? 'on' : ''} onClick={() => pick('check')}>Soát trên máy</button>
           </div>
         )}
+        {doc && tab !== 'cases' && <TestNow doc={doc} cases={cases} onError={setErr} />}
       </div>
       {err && <div className="rq-msg bad rq-top-msg">{err}</div>}
       {doc?.notes.length ? <div className="muted rq-top-msg rq-note" title={doc.notes.join('\n')}>{doc.notes.join(' · ')}</div> : null}

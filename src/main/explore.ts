@@ -1,12 +1,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import { adbBinary, deviceDetails, q, shell } from './adb'
-import { foregroundPackage } from './services'
+import { foregroundIn } from './services'
 import { dumpUi } from './ui'
 import { esc } from './report'
 import { CrashWatcher, type Crash } from './runner'
 import { lintUi } from '../shared/uiLint'
 import type { UiNode } from '../shared/automation'
+import type { UiIssue } from '../shared/devconf'
 
 /**
  * "Tự khám phá app": walks an app without a script — taps every untried button on each screen,
@@ -20,6 +22,10 @@ export interface ExploreOptions {
   maxActions: number
   /** Extra words (comma separated) whose buttons must never be tapped. */
   avoid: string
+  /** Also look at the pixels: text that is hard to read against its background. */
+  contrast?: boolean
+  /** Write pictures here instead of in a report folder of its own, with this prefix. */
+  into?: { dir: string; prefix: string }
 }
 
 export interface ExploreProgress {
@@ -34,19 +40,19 @@ export interface ExploreProgress {
   error?: string
 }
 
-interface Screen {
+export interface Screen {
   id: number
   sig: string
   title: string
   activity: string
   shot: string
-  issues: { title: string; level: string }[]
+  issues: UiIssue[]
   tried: Set<string>
   scrolled: boolean
   out: { label: string; to: number }[]
 }
 
-interface Found {
+export interface Found {
   type: string
   summary: string
   lines: string[]
@@ -72,9 +78,9 @@ function signature(nodes: UiNode[]): string {
 
 export class Explorer {
   private stopped = false
-  private screens = new Map<string, Screen>()
-  private found: Found[] = []
-  private actions = 0
+  readonly screens = new Map<string, Screen>()
+  readonly found: Found[] = []
+  actions = 0
   private trail: string[] = []
   private pendingCrash: Crash | null = null
   private started = 0
@@ -89,7 +95,7 @@ export class Explorer {
     reportsRoot: string
   ) {
     const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().replace(/[:.]/g, '-').slice(0, 19)
-    this.dir = join(reportsRoot, `${stamp}_KHAM-PHA_${pkg.split('.').pop()}`)
+    this.dir = opts.into?.dir ?? join(reportsRoot, `${stamp}_KHAM-PHA_${pkg.split('.').pop()}`)
     const extra = opts.avoid
       .split(',')
       .map((s) => s.trim())
@@ -117,10 +123,10 @@ export class Explorer {
 
   private wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
-  /** Lock screen showing (the app behind it still reports as "foreground"). */
-  private async locked(): Promise<boolean> {
-    const r = await shell(this.serial, "dumpsys window | grep -E 'isStatusBarKeyguard|mShowingLockscreen|KeyguardShowing|mDreamingLockscreen'")
-    return /(isStatusBarKeyguard|mShowingLockscreen|mKeyguardShowing|KeyguardShowing|mDreamingLockscreen)=true/.test(r.stdout)
+  /** Lock screen showing (the app behind it still reports as "foreground"), and the app in front. */
+  private async look(): Promise<{ locked: boolean; fg: string | null }> {
+    const r = await shell(this.serial, "dumpsys window | grep -E 'isStatusBarKeyguard|mShowingLockscreen|KeyguardShowing|mDreamingLockscreen|mFocusedApp|mCurrentFocus'")
+    return { locked: /(isStatusBarKeyguard|mShowingLockscreen|mKeyguardShowing|KeyguardShowing|mDreamingLockscreen)=true/.test(r.stdout), fg: foregroundIn(r.stdout) }
   }
 
   private async launch(): Promise<void> {
@@ -129,26 +135,46 @@ export class Explorer {
     await this.wait(3000)
   }
 
-  private async shot(name: string): Promise<string | undefined> {
+  private async shot(name: string): Promise<{ file: string; png: Buffer } | undefined> {
     try {
-      writeFileSync(join(this.dir, name), await adbBinary(['-s', this.serial, 'exec-out', 'screencap', '-p']))
-      return name
+      const file = (this.opts.into?.prefix ?? '') + name
+      const png = await adbBinary(['-s', this.serial, 'exec-out', 'screencap', '-p'])
+      writeFileSync(join(this.dir, file), png)
+      return { file, png }
     } catch {
       return undefined
     }
   }
 
+  private pixels(png: Buffer | undefined): ImageData | null {
+    if (!png || !this.opts.contrast) return null
+    try {
+      const { data, width, height } = PNG.sync.read(png)
+      return { data, width, height } as unknown as ImageData
+    } catch {
+      return null
+    }
+  }
+
   async run(): Promise<string> {
+    const error = await this.walk()
+    const html = await this.writeReport(error)
+    this.progress('Xong', { done: true, html, error })
+    return html
+  }
+
+  /** Walk the app. Returns why it ended early (undefined = time or buttons ran out). */
+  async walk(): Promise<string | undefined> {
     mkdirSync(this.dir, { recursive: true })
     this.started = Date.now()
     const watcher = new CrashWatcher(this.serial, (c) => {
       if (c.pkg === this.pkg) this.pendingCrash = c
-    })
+    }, true)
     const densOut = (await shell(this.serial, 'wm density')).stdout
     const density = Number(/Override density:\s*(\d+)/.exec(densOut)?.[1] ?? /Physical density:\s*(\d+)/.exec(densOut)?.[1] ?? 420)
     let error: string | undefined
     try {
-      if (await this.locked()) throw new Error('Điện thoại đang khóa màn hình — mở khóa (và tắt khóa tự động nếu chạy lâu) rồi bấm lại.')
+      if ((await this.look()).locked) throw new Error('Điện thoại đang khóa màn hình — mở khóa (và tắt khóa tự động nếu chạy lâu) rồi bấm lại.')
       await this.launch()
       let prev: Screen | null = null
       let lastLabel = ''
@@ -161,11 +187,11 @@ export class Explorer {
           prev = null
           continue
         }
-        if (await this.locked()) {
+        const { locked, fg } = await this.look()
+        if (locked) {
           error = 'Điện thoại đã tự khóa màn hình giữa chừng — đã dừng. Tăng "Thời gian tắt màn hình" hoặc bật "Không khóa khi sạc" rồi chạy lại.'
           break
         }
-        const fg = await foregroundPackage(this.serial).catch(() => null)
         if (fg !== this.pkg) {
           // System permission prompt: allow it and carry on; anything else: come back.
           if (fg && PERMISSION_UI.test(fg)) {
@@ -187,20 +213,26 @@ export class Explorer {
           await this.wait(1000)
           continue
         }
-        const nodes = dump.nodes.filter((n) => n.pkg === this.pkg)
+        const own = (): UiNode[] => dump.nodes.filter((n) => n.pkg === this.pkg)
+        if (!this.screens.has(signature(own()))) {
+          // First time here: it may still be sliding in, and positions read now would be off.
+          await this.wait(500)
+          dump = await dumpUi(this.serial).catch(() => dump)
+        }
+        const nodes = own()
         const sig = signature(nodes)
         let screen = this.screens.get(sig)
         if (!screen) {
           const id = this.screens.size + 1
           const act = /\{\S+ u\d+ \S+\/(\S+)/.exec((await shell(this.serial, 'dumpsys activity activities | grep -m1 -E "mResumedActivity|topResumedActivity"')).stdout)?.[1] ?? ''
-          const big = [...nodes].filter((n) => n.text.trim()).sort((a, b) => a.b[1] - b.b[1])[0]
+          const shot = await this.shot(`man-${String(id).padStart(3, '0')}.png`)
           screen = {
             id,
             sig,
-            title: (big?.text ?? act.split('.').pop() ?? `Màn ${id}`).slice(0, 60),
+            title: this.titleOf(nodes, act) ?? `Màn ${id}`,
             activity: act.replace(/^\./, ''),
-            shot: (await this.shot(`man-${String(id).padStart(3, '0')}.png`)) ?? '',
-            issues: lintUi({ nodes: dump.nodes, width: dump.width, height: dump.height, density }).map((x) => ({ title: x.title, level: x.level })),
+            shot: shot?.file ?? '',
+            issues: lintUi({ nodes: dump.nodes, width: dump.width, height: dump.height, density, image: this.pixels(shot?.png) }),
             tried: new Set(),
             scrolled: false,
             out: []
@@ -231,7 +263,7 @@ export class Explorer {
           this.trail.push('Bấm Back')
         }
         this.actions++
-        await this.wait(1500)
+        await this.wait(800) // the next look at the screen waits for it to settle anyway
       }
       if (this.pendingCrash) await this.recordCrash(this.pendingCrash, prev)
     } catch (e) {
@@ -239,9 +271,14 @@ export class Explorer {
     } finally {
       watcher.stop()
     }
-    const html = await this.writeReport(error)
-    this.progress('Xong', { done: true, html, error })
-    return html
+    return error
+  }
+
+  /** Name a tester recognises: the first text on the screen that no other screen is named after. */
+  private titleOf(nodes: UiNode[], activity: string): string | undefined {
+    const taken = new Set([...this.screens.values()].map((s) => s.title))
+    const texts = nodes.filter((n) => n.text.trim().length > 1).sort((a, b) => a.b[1] - b.b[1]).map((n) => n.text.trim().replace(/\s+/g, ' ').slice(0, 60))
+    return texts.find((t) => !taken.has(t)) ?? texts[0] ?? activity.split('.').pop()
   }
 
   /** Next untried, safe, clickable element on this screen (top to bottom). */
@@ -285,7 +322,7 @@ export class Explorer {
   private async recordCrash(c: Crash, at: Screen | null): Promise<void> {
     const n = this.found.length + 1
     const shot = await this.shot(`crash-${n}.png`)
-    this.found.push({ type: c.type, summary: c.summary, lines: c.lines, steps: [...this.trail], shot, screen: at?.id })
+    this.found.push({ type: c.type, summary: c.summary, lines: c.lines, steps: [...this.trail], shot: shot?.file, screen: at?.id })
     this.progress(`${c.type.toUpperCase()}: ${c.summary}`)
   }
 

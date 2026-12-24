@@ -194,7 +194,12 @@ export async function isDebuggable(serial: string, pkg: string): Promise<boolean
 /** Package of the app currently in front (null on lock screen / launcher-less states). */
 export async function foregroundPackage(serial: string): Promise<string | null> {
   const r = await shell(serial, 'dumpsys window | grep -E "mFocusedApp|mCurrentFocus"')
-  const m = /ActivityRecord\{\S+ u\d+ ([\w.]+)\//.exec(r.stdout) ?? /Window\{\S+ u\d+ ([\w.]+)\//.exec(r.stdout)
+  return foregroundIn(r.stdout)
+}
+
+/** The app in front, in the output of `dumpsys window`. */
+export function foregroundIn(out: string): string | null {
+  const m = /ActivityRecord\{\S+ u\d+ ([\w.]+)\//.exec(out) ?? /Window\{\S+ u\d+ ([\w.]+)\//.exec(out)
   return m ? m[1] : null
 }
 

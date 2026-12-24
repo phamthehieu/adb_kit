@@ -28,11 +28,12 @@ export function noteError(pkg: string, e: Err): void {
   if (errors.length > 200) errors.splice(0, errors.length - 200)
 }
 
-const recentCalls = (pkg: string | null): NetCall[] => {
+export const recentCalls = (pkg: string | null): NetCall[] => {
   const since = Date.now() - KEEP_MS
-  return [...calls.values()].filter((x) => (!pkg || x.pkg === pkg) && x.c.startedAt >= since).map((x) => x.c).sort((a, b) => a.startedAt - b.startedAt)
+  // '' = seen by the proxy, which cannot tell which app made the call.
+  return [...calls.values()].filter((x) => (!pkg || !x.pkg || x.pkg === pkg) && x.c.startedAt >= since).map((x) => x.c).sort((a, b) => a.startedAt - b.startedAt)
 }
-const recentErrors = (pkg: string | null): Err[] => {
+export const recentErrors = (pkg: string | null): Err[] => {
   const since = Date.now() - KEEP_MS
   return errors.filter((x) => (!pkg || x.pkg === pkg) && x.e.at >= since).map((x) => x.e)
 }
@@ -74,8 +75,8 @@ export async function snapBug(serial: string, reportsRoot: string): Promise<BugS
   writeFileSync(join(dir, 'screenshot.png'), png)
   if (ui) writeFileSync(join(dir, 'ui.json'), JSON.stringify(ui, null, 1))
   const activity = /\{\S+ u\d+ (\S+)/.exec(act.stdout)?.[1] ?? null
-  // Crash buffer: only crashes from the last 10 minutes are relevant to this report.
-  const crashText = recentLines(crash.stdout, at, 10 * 60_000).join('\n').trim()
+  // Crash buffer: an older crash belongs to an earlier test, not to this report.
+  const crashText = recentLines(crash.stdout, at, 3 * 60_000).join('\n').trim()
   const id = basename(dir)
   const callList = recentCalls(pkg)
   const errList = recentErrors(pkg)
@@ -181,7 +182,9 @@ const callStatus = (c: NetCall): string =>
 
 function crashSummary(crash: string): string {
   const lines = crash.split('\n')
-  const i = lines.findIndex((l) => /FATAL EXCEPTION|Exception|Error:/.test(l))
+  // The latest one, when there are several.
+  const fatal = lines.map((l) => /FATAL EXCEPTION/.test(l)).lastIndexOf(true)
+  const i = fatal >= 0 ? fatal : lines.findIndex((l) => /Exception|Error:/.test(l))
   if (i < 0) return ''
   const ex = lines.slice(i, i + 4).map((l) => l.replace(/^\S+ \S+\s+\d+\s+\d+ \w \S+\s*:\s?/, '')).find((l) => /Exception|Error/.test(l) && !/FATAL/.test(l))
   return ex?.trim() ?? ''
