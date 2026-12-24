@@ -26,6 +26,8 @@ import {
 import { autoStore } from '../lib/automation'
 import { MultiRunBox } from './MultiRunBox'
 import { FreshOptions } from './FreshOptions'
+import { FixNote } from './FixNote'
+import { explain } from '@shared/explain'
 import { destructiveSteps, emptySuite, freshRisk, kbktKey, suiteFresh, type KbktImport, type KbktLink, type CaseInfo, type CaseState, type RunOptions, type ScriptInfo, type Suite, type SuiteEvent } from '@shared/automation'
 import { ask, tell } from '../lib/dialog'
 
@@ -103,7 +105,7 @@ function KbktSection(props: {
           <FileSpreadsheet size={12} /> Nhập testcase từ file KBKT…
         </button>
         <span className="muted">Dùng file KBKT tester đã viết (mẫu BES hoặc BCCS): gắn kịch bản tự động cho từng dòng, hoặc đánh kết quả test tay — kết quả được ghi vào một bản sao của file.</span>
-        {err && <span className="bad">{err}</span>}
+        {err && <span className="bad"><FixNote text={err} /></span>}
       </div>
     )
 
@@ -143,7 +145,7 @@ function KbktSection(props: {
           <X size={12} />
         </button>
       </div>
-      {err && <div className="bad">{err}</div>}
+      {err && <div className="bad"><FixNote text={err} /></div>}
       <div className="kbkt-rows">
         {rows.map((r) => {
           const key = kbktKey(r)
@@ -442,7 +444,7 @@ export function SuitePanel({ serial, opts, currentScriptPath, onEditScript }: Pr
                 const p = await window.api.suite.pickTemplate()
                 if (p) setSuite((s) => ({ ...s, template: p }))
               } catch (err) {
-                void tell((err as Error).message)
+                void tell(explain((err as Error).message).text)
               }
             }}
           >
@@ -460,7 +462,7 @@ export function SuitePanel({ serial, opts, currentScriptPath, onEditScript }: Pr
           disabled={running}
           onChange={(fresh, freshPerms) => setSuite((s) => ({ ...s, fresh, freshPerms, resetApp: undefined }))}
         />
-        <span className="muted">Các tùy chọn quay video, bắt lỗi WebView… lấy theo tab Kịch bản.</span>
+        <span className="muted">Các tùy chọn quay video, bắt lỗi trang web… lấy theo tab Kịch bản.</span>
       </div>
 
       <div className="auto-row">

@@ -177,7 +177,7 @@ export function conformance(api: ReqApi, path: string, calls: NetCall[], map: Fi
   for (const [k] of new URLSearchParams(sample.url.split('?')[1] ?? '')) req.keys.set(k, 'string')
   const res = parseBody(sample.result)
   if (sample.status !== undefined && sample.status >= 400) notes.push(`Lần gọi mẫu trả HTTP ${sample.status}`)
-  if (!sample.result) notes.push('Không có nội dung phản hồi (app native qua Chucker có thể không lưu body)')
+  if (!sample.result) notes.push('Không có nội dung phản hồi (app viết native có thể không lưu)')
   if (res.clipped) notes.push('Phản hồi dài bị cắt — chỉ kiểm tra được tên trường ở phần đầu')
   r.inputs = checkParams(api.inputs, req.keys, map, 'in', req.clipped)
   r.outputs = checkParams(api.outputs, res.keys, map, 'out', res.clipped)

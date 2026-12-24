@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import type { FileEntry } from '@shared/types'
 import { ask } from '../lib/dialog'
+import { FixNote } from './FixNote'
 
 interface DirState {
   loading: boolean
@@ -223,7 +224,7 @@ export function FilesPanel({ serial }: { serial: string }) {
         {renderDir(root, 1)}
       </div>
       <div className={`files-foot ${msg?.error ? 'bad' : ''}`} title={msg?.text}>
-        {msg?.text ?? `${sel?.path ?? root} — nhấp đúp vào tệp để tải về, kéo tệp vào đây để tải lên thư mục đang chọn`}
+        {msg?.error ? <FixNote text={msg.text} /> : msg?.text ?? `${sel?.path ?? root} — nhấp đúp vào tệp để tải về, kéo tệp vào đây để tải lên thư mục đang chọn`}
       </div>
     </div>
   )

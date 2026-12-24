@@ -4,6 +4,7 @@ import type { ExploreProgress } from '../../../main/explore'
 import { autoStore } from '../lib/automation'
 import { useTarget } from '../lib/target'
 import { TargetName } from './TargetBar'
+import { FixNote } from './FixNote'
 import { ask } from '../lib/dialog'
 
 /** "Tự khám phá": let ADB Kit walk the app on its own and report screens, crashes, UI issues. */
@@ -56,7 +57,7 @@ export function ExplorePanel({ serial }: { serial: string }) {
           <input className="input" value={avoid} disabled={running} onChange={(e) => setAvoid(e.target.value)} placeholder="các chữ cách nhau dấu phẩy, vd: Gửi yêu cầu, Đổi mật khẩu" />
         </div>
         <div className="bug-actions">
-          <span className="muted">Mẹo: bật "Thử chữ to 1.3×" (tab Soát UI) hoặc "Mạng chập chờn" (tab Mạng) trước khi chạy để tìm thêm lỗi.</span>
+          <span className="muted">Mẹo: bật "Thử chữ to 1.3×" (mục Soát giao diện) hoặc "Mạng chập chờn" (tab Mạng) trước khi chạy để tìm thêm lỗi.</span>
           <span className="spacer" />
           {running ? (
             <button className="iconbtn danger-solid" onClick={() => void window.api.suite.stopExplore()}>
@@ -93,7 +94,7 @@ export function ExplorePanel({ serial }: { serial: string }) {
           )}
         </div>
       )}
-      {err && <div className="ck-note bad">{err}</div>}
+      {err && <div className="ck-note bad"><FixNote text={err} /></div>}
     </div>
   )
 }

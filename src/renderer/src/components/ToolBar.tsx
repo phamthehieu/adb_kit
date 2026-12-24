@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { TOOL_GROUPS, isOpen, useTabChanges, type Panel, type Tool } from '../lib/tools'
+import { ChevronDown, Ellipsis } from 'lucide-react'
+import { inRole, useRole } from '../lib/role'
+import { ALL_TOOLS, TOOL_GROUPS, isOpen, useTabChanges, type Panel, type Tool, type ToolGroup } from '../lib/tools'
 
 /**
  * The tools as a handful of named groups. Each opens a list with one plain sentence per tool, so
  * nobody has to know what an icon means; the group of the open tool shows that tool's name.
+ * Tools somebody's role rarely needs wait in the last group, "Thêm".
  */
-export function ToolBar({ panel, only, ready, onOpen, children }: { panel: Panel; only?: string[]; ready: boolean; onOpen: (t: Tool) => void; children?: React.ReactNode }) {
+export function ToolBar({ panel, ready, onOpen, children }: { panel: Panel; ready: boolean; onOpen: (t: Tool) => void; children?: React.ReactNode }) {
   useTabChanges()
+  const role = useRole()
+  const rest = ALL_TOOLS.filter((t) => !inRole(t.id, role))
+  const groups: ToolGroup[] = [
+    ...TOOL_GROUPS.map((g) => ({ ...g, tools: g.tools.filter((t) => inRole(t.id, role)) })),
+    { id: 'more', name: 'Thêm', icon: <Ellipsis size={15} />, tools: rest }
+  ]
   const [open, setOpen] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -44,8 +52,8 @@ export function ToolBar({ panel, only, ready, onOpen, children }: { panel: Panel
 
   return (
     <div className="toolbar" role="toolbar" aria-label="Công cụ" ref={ref} onKeyDown={onKeyDown}>
-      {TOOL_GROUPS.map((g) => {
-        const tools = g.tools.filter((t) => !only || only.includes(t.id))
+      {groups.map((g) => {
+        const tools = g.tools
         if (!tools.length) return null
         const current = tools.find((t) => isOpen(t, panel))
         return (

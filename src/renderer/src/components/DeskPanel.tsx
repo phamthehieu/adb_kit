@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Loader2, MonitorSmartphone, Square, Trash2 } from 'lucide-react'
 import { DEFAULT_DESK, fmtRate, fmtTokens, normalizeDesk, normalizeRepo, type CiState, type DeskConfig, type DeskSnapshot, type DeskStatus, type DeskVia, type DeskWidgets } from '@shared/desk'
+import { FixNote } from './FixNote'
 
 const load = (): DeskConfig => {
   try {
@@ -189,7 +190,7 @@ export function DeskPanel({ serial }: { serial: string }) {
               <Trash2 size={13} /> Gỡ app khỏi điện thoại
             </button>
           </div>
-          {error && <div className="sx-res bad">{error}</div>}
+          {error && <div className="sx-res bad"><FixNote text={error} /></div>}
           {note && <div className="sx-res ok">{note}</div>}
           <div className="sx-need">
             {config.via === 'app'

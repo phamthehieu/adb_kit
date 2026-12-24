@@ -7,7 +7,11 @@ import { buildScrcpyPlan } from '../shared/scrcpyArgs'
 
 /** Must match the bundled resources/scrcpy-server exactly (server checks it). */
 export const SCRCPY_VERSION = '5.0.1'
-const REMOTE_JAR = '/data/local/tmp/adbkit-scrcpy-server.jar'
+/**
+ * One copy per session: a server deletes its own file when it ends, and with a shared name a
+ * session that is just closing would take the file away from the one that is just starting.
+ */
+const remoteJar = (scid: string): string => `/data/local/tmp/adbkit-scrcpy-${scid}.jar`
 /** How long to wait for the device name + codec id after all sockets are connected. */
 const HEADER_TIMEOUT_MS = 20_000
 
@@ -97,6 +101,7 @@ export class ScrcpySession extends EventEmitter<ScrcpyEvents> {
   private control: Socket | null = null
   private audioSock: Socket | null = null
   private port = 0
+  private jar = ''
   private closed = false
   private serverLog = ''
   /** Current video size; injected touch coordinates must be expressed in it. */
@@ -129,12 +134,13 @@ export class ScrcpySession extends EventEmitter<ScrcpyEvents> {
     const s = this.serial
     await ScrcpySession.cleanStaleForwards(s).catch(() => {})
     dbg('start ' + s)
-    const push = await adb(['-s', s, 'push', this.jarPath, REMOTE_JAR], 60_000)
+    const scid = (Math.floor(Math.random() * 0x7fffffff) >>> 0).toString(16).padStart(8, '0')
+    const jar = (this.jar = remoteJar(scid))
+    const push = await adb(['-s', s, 'push', this.jarPath, jar], 60_000)
     if (push.code !== 0) throw new Error(`push scrcpy-server failed: ${push.stderr || push.stdout}`)
     this.assertOpen()
     dbg('pushed server')
 
-    const scid = (Math.floor(Math.random() * 0x7fffffff) >>> 0).toString(16).padStart(8, '0')
     const fwd = await adb(['-s', s, 'forward', 'tcp:0', `localabstract:scrcpy_${scid}`])
     this.port = parseInt(fwd.stdout.trim(), 10)
     if (fwd.code !== 0 || !this.port) throw new Error(`adb forward failed: ${fwd.stderr}`)
@@ -148,7 +154,7 @@ export class ScrcpySession extends EventEmitter<ScrcpyEvents> {
     const { args, sockets } = buildScrcpyPlan(scid, this.opts)
     this.proc = adbSpawn([
       '-s', s, 'shell',
-      `CLASSPATH=${REMOTE_JAR} app_process / com.genymobile.scrcpy.Server ${SCRCPY_VERSION} ${args.join(' ')}`
+      `CLASSPATH=${jar} app_process / com.genymobile.scrcpy.Server ${SCRCPY_VERSION} ${args.join(' ')}`
     ])
     dbg('server spawned')
     const collect = (b: Buffer): void => {
@@ -313,6 +319,9 @@ ${this.serverLog.trim()}`))
     this.audioSock?.destroy()
     this.proc?.kill()
     if (this.port) void adb(['-s', this.serial, 'forward', '--remove', `tcp:${this.port}`])
+    // Usually gone already; a server that never got going leaves it behind. Not at once: the part of
+    // it that puts the phone's settings back may still have to load from this file.
+    if (this.jar) void adb(['-s', this.serial, 'shell', `(sleep 5; rm -f ${this.jar}) >/dev/null 2>&1 &`]).catch(() => {})
     this.emit('closed', reason)
   }
 }

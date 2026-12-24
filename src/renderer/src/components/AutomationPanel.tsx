@@ -49,6 +49,7 @@ import { PackagePicker } from './PackagePicker'
 import { ScriptPicker } from './ScriptPicker'
 import { useTab } from '../lib/tools'
 import { setTarget, useTarget } from '../lib/target'
+import { useAppName, withNames } from '../lib/apps'
 import { SuitePanel } from './SuitePanel'
 import { ExplorePanel } from './ExplorePanel'
 import { PaneHandle } from './PaneHandle'
@@ -58,6 +59,7 @@ import { StateStepFields } from './AppStatePanel'
 import { ManualTestPanel } from './ManualTestPanel'
 import { AddStepMenu } from './AddStepMenu'
 import { TemplateMenu } from './TemplateMenu'
+import { explain } from '@shared/explain'
 import { type Template } from '../lib/templates'
 import { CAT_INFO, stepCat, stepIcon } from '../lib/stepMeta'
 
@@ -106,7 +108,7 @@ const ADDABLE: { key: string; label: string; make: (app: string) => Step }[] = [
   },
   {
     key: 'mockStatus',
-    label: 'Giả lập: API trả về status (vd. 500)',
+    label: 'Giả lập: API trả về mã lỗi (vd. 500)',
     make: () => ({ type: 'mock', rule: { match: '', kind: 'http', action: 'status', status: 500, body: '{"error":"server"}' } })
   },
   { key: 'mockDelay', label: 'Giả lập: API / lệnh chậm', make: () => ({ type: 'mock', rule: { match: '', kind: 'any', action: 'delay', delayMs: 5000 } }) },
@@ -116,7 +118,7 @@ const ADDABLE: { key: string; label: string; make: (app: string) => Step }[] = [
   { key: 'apiAbsent', label: 'Kiểm tra KHÔNG gọi API', make: () => ({ type: 'api', match: '', kind: 'any', absent: true, timeoutMs: 3000 }) },
   {
     key: 'httpReq',
-    label: 'Bắn API lên Server & kiểm tra',
+    label: 'Gửi API lên máy chủ & kiểm tra',
     make: () => ({ type: 'httpReq', method: 'POST', url: '{{baseUrl}}/api/v1/', useLiveAuth: true, expectStatus: 200, body: '{}' })
   },
   {
@@ -126,7 +128,7 @@ const ADDABLE: { key: string; label: string; make: (app: string) => Step }[] = [
   },
   { key: 'permRevokeAll', label: 'Thu hồi tất cả quyền (như mới cài)', make: (app) => ({ type: 'permRevokeAll', pkg: app }) },
   { key: 'appop', label: 'Đặt quyền đặc biệt (appops)', make: (app) => ({ type: 'appop', pkg: app, op: 'SYSTEM_ALERT_WINDOW', mode: 'allow' }) },
-  { key: 'deeplink', label: 'Mở deep link / URL', make: () => ({ type: 'deeplink', url: '' }) },
+  { key: 'deeplink', label: 'Mở đường dẫn (deep link / URL)', make: () => ({ type: 'deeplink', url: '' }) },
   { key: 'otp', label: 'Chờ mã OTP (SMS / thông báo) rồi điền', make: () => ({ type: 'otp', timeoutMs: 60000 }) },
   { key: 'mockFile', label: 'Giả lập: phát lại API đã ghi (file)', make: () => ({ type: 'mockFile', path: '' }) },
   { key: 'shell', label: 'Lệnh adb shell', make: () => ({ type: 'shell', cmd: '' }) }
@@ -182,7 +184,7 @@ const RESULT_VI: Record<string, string> = { passed: 'ĐẠT', failed: 'LỖI', c
 
 /** One line saying what a run will record and do, so the collapsed options box is still honest. */
 function optSummary(o: RunOptions): string {
-  const rec = [o.recordVideo && 'video', o.webErrors && 'lỗi WebView', o.captureApi !== false && 'API', o.measurePerf !== false && 'hiệu năng'].filter(Boolean)
+  const rec = [o.recordVideo && 'video', o.webErrors && 'lỗi trang web', o.captureApi !== false && 'API', o.measurePerf !== false && 'hiệu năng'].filter(Boolean)
   const parts = [rec.length ? `Ghi vào báo cáo: ${rec.join(', ')}` : 'Không ghi thêm gì vào báo cáo']
   if ((o.fresh ?? 'off') !== 'off') parts.push(`Trước khi chạy: ${FRESH_LABEL[o.fresh!].toLowerCase()}`)
   if ((o.freshPerms ?? 'keep') !== 'keep') parts.push(`Quyền: ${FRESH_PERMS_LABEL[o.freshPerms!].toLowerCase()}`)
@@ -191,6 +193,7 @@ function optSummary(o: RunOptions): string {
 
 export function AutomationPanel({ serial }: { serial: string }) {
   const auto = useAutoState()
+  const name = useAppName()
   const [script, setScriptState] = useState<Script>(() => loadJson('autoScript', emptyScript()))
   const [path, setPath] = useState<string | null>(() => localStorage.getItem('autoPath'))
   const [dirty, setDirty] = useState(false)
@@ -234,7 +237,7 @@ export function AutomationPanel({ serial }: { serial: string }) {
         setDirty(false)
       }
       setSaveError('')
-    }).catch((e: Error) => setSaveError(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')))
+    }).catch((e: Error) => setSaveError(e.message))
     return saving.current
   }
   const [saveError, setSaveError] = useState('')
@@ -836,7 +839,7 @@ export function AutomationPanel({ serial }: { serial: string }) {
               className="input mono step-f-textarea"
               rows={3}
               value={s.body ?? ''}
-              placeholder={'Dữ liệu Body JSON gửi lên (VD: {"username": "test", "otp": "{{otp}}"})\nĐể trống nếu là request GET'}
+              placeholder={'Dữ liệu Body JSON gửi lên (VD: {"username": "test", "otp": "{{otp}}"})\nĐể trống nếu là GET'}
               onChange={(e) => updateStep(i, { body: e.target.value })}
               spellCheck={false}
             />
@@ -1065,7 +1068,7 @@ export function AutomationPanel({ serial }: { serial: string }) {
       <div className="auto-row">
         <PackagePicker
           serial={serial}
-          placeholder="App cần test (package) — crash và lỗi JS của app này sẽ được ghi lại"
+          placeholder="App cần test: crash và lỗi của app này sẽ được ghi lại"
           value={script.app}
           onChange={(p) => (script.steps.length ? setScript((s) => ({ ...s, app: p })) : setTarget(p))}
           style={{ flex: 1 }}
@@ -1139,9 +1142,9 @@ export function AutomationPanel({ serial }: { serial: string }) {
           <div className="opt-col">
             <div className="opt-cap">Ghi vào báo cáo</div>
             {check('recordVideo', 'Quay video', 'Quay màn hình suốt lần chạy và đính kèm vào báo cáo')}
-            {check('webErrors', 'Bắt lỗi WebView', 'Kết nối DevTools của WebView (app build debug) để bắt lỗi JS, console.error, request lỗi')}
+            {check('webErrors', 'Bắt lỗi trang web trong app', 'Ghi lại lỗi JavaScript và lời gọi hỏng của trang web trong app (cần bản debug)')}
             {opts.webErrors && check('failOnWebErrors', 'Có lỗi JS thì tính là lỗi', 'Đánh dấu lần chạy là LỖI nếu có lỗi JavaScript')}
-            {check('captureApi', 'Ghi API', 'Ghi lại mọi request HTTP và lệnh Tauri (JS → Rust) vào báo cáo; cần cho bước "Kiểm tra API"')}
+            {check('captureApi', 'Ghi API', 'Ghi lại mọi API app gọi vào báo cáo; cần cho bước "Kiểm tra API"')}
             {check('measurePerf', 'Đo hiệu năng', 'Đo thời gian mở app, RAM / CPU (mỗi 2 giây) và tỉ lệ khung hình giật; hiện biểu đồ trong báo cáo')}
           </div>
           <div className="opt-col wide">
@@ -1180,7 +1183,7 @@ export function AutomationPanel({ serial }: { serial: string }) {
       {iteration && (
         <div className="auto-meta">
           {running ? 'Đang chạy' : 'Lần chạy trước'} — lượt {iteration.cur}/{iteration.total}
-          {webCount > 0 && <span className="bad"> · {webCount} lỗi WebView</span>}
+          {webCount > 0 && <span className="bad"> · {webCount} lỗi trang web</span>}
         </div>
       )}
 
@@ -1241,7 +1244,7 @@ export function AutomationPanel({ serial }: { serial: string }) {
               <div className="body">
                 <div className="d">
                   {st && <span className="si">{stateIcon(st)}</span>}
-                  {describeStep(s)}
+                  {withNames(describeStep(s), name)}
                 </div>
                 {f && <div className="f">{f}</div>}
                 {st?.message && <div className={`m ${st.state}`}>{st.message}</div>}
@@ -1320,14 +1323,14 @@ export function AutomationPanel({ serial }: { serial: string }) {
         <button
           className="iconbtn sm-btn"
           title="Chọn 2 thư mục báo cáo của cùng kịch bản (bản cũ, bản mới) — xem bước nào mới lỗi, API / hiệu năng / ảnh thay đổi"
-          onClick={() => void window.api.automation.compareRuns().catch((e: Error) => tell(e.message))}
+          onClick={() => void window.api.automation.compareRuns().catch((e: Error) => tell(explain(e.message).text))}
         >
           So sánh 2 lần chạy
         </button>
         <button
           className="iconbtn sm-btn"
           title="Tỉ lệ đạt theo thời gian của từng kịch bản và danh sách test chập chờn (lúc đạt lúc lỗi), 30 ngày gần nhất"
-          onClick={() => void window.api.automation.trends().catch((e: Error) => tell(e.message))}
+          onClick={() => void window.api.automation.trends().catch((e: Error) => tell(explain(e.message).text))}
         >
           Xu hướng kết quả
         </button>

@@ -1,3 +1,4 @@
+import { FixNote } from './FixNote'
 import { useEffect, useState } from 'react'
 import { autoStore } from '../lib/automation'
 import {
@@ -114,7 +115,7 @@ export function MatrixSection({ serial }: { serial: string }) {
         </div>
       </div>
 
-      {note && <div className={`ck-note ${note.bad ? 'bad' : ''}`}>{note.text}</div>}
+      {note && <div className={`ck-note ${note.bad ? 'bad' : ''}`}>{note.bad ? <FixNote text={note.text} /> : note.text}</div>}
 
       {/* Kết quả quét ma trận */}
       {matrixResults && matrixResults.length > 0 && (

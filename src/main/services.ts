@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import { adb, adbSpawn, q, shell } from './adb'
+import { SCRCPY_VERSION } from './scrcpy'
 import type { CmdResult, FileEntry, InstallFlags } from '../shared/types'
 
 /* ------------------------------------------------------------------ logcat */
@@ -184,6 +185,25 @@ export async function packageCatalog(serial: string): Promise<{ all: string[]; u
     .filter(Boolean)
     .sort()
   return { all, user: u }
+}
+
+/**
+ * App names as shown under the icons. Only the phone can work them out (they are resources of each
+ * app), so ask the mirror helper; it runs from its own copy to stay out of a running mirror's way.
+ */
+export async function appNames(serial: string, jar: string): Promise<Record<string, string>> {
+  const remote = `/data/local/tmp/adbkit-names-${Date.now()}.jar`
+  const p = await adb(['-s', serial, 'push', jar, remote], 60_000)
+  if (p.code !== 0) return {}
+  const r = await shell(serial, `CLASSPATH=${remote} app_process / com.genymobile.scrcpy.Server ${SCRCPY_VERSION} list_apps=true cleanup=false; rm -f ${remote}`, 60_000)
+  return parseAppNames(r.stdout)
+}
+
+/** " - Shop Demo      vn.demo.shop"; a long name pushes the package to the next line. */
+export function parseAppNames(out: string): Record<string, string> {
+  const names: Record<string, string> = {}
+  for (const m of out.matchAll(/^ [*-] (.+?)\s+([A-Za-z]\w*(?:\.\w+)+)\s*$/gm)) names[m[2]] = m[1].trim()
+  return names
 }
 
 /** True when the app is a debug build (its API calls and data can be read). */

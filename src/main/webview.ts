@@ -55,6 +55,16 @@ const pageLabel = (title = '', url = ''): string =>
  *  - for Tauri apps, every command sent from JS to Rust (incl. SQL / HTTP plugin calls).
  * Re-attaches automatically when the app restarts.
  */
+/** Header names differ in case between the two events that report them: the last one wins. */
+const pairs = (h: Record<string, string> | undefined): { name: string; value: string }[] => {
+  const m = new Map<string, { name: string; value: string }>()
+  for (const [name, value] of Object.entries(h ?? {})) if (!name.startsWith(':')) m.set(name.toLowerCase(), { name, value: String(value) })
+  return [...m.values()]
+}
+
+/** Said when the app has no web page that can be read. */
+export const NO_WEB = 'Chưa thấy trang web nào đọc được trong app (cần bản debug), nên chưa ghi được lỗi JS và API'
+
 export class WebViewInspector {
   private sockets = new Map<string, { ws: WebSocket; send: (m: string, p?: object) => Promise<CdpMessage>; title: string }>()
   /** DevTools socket name (one per WebView process) → forwarded local port. */
@@ -64,6 +74,8 @@ export class WebViewInspector {
   private stopped = false
   private toldMissing = false
   private http = new Map<string, NetCall>()
+  /** Real headers of requests whose main event has not come yet. */
+  private extra = new Map<string, Record<string, string>>()
   private ipc = new Map<string, NetCall>()
   /** Tauri http plugin: ipc call id → synthesized HTTP call id, and resource id → HTTP call id. */
   private httpByIpc = new Map<string, string>()
@@ -225,7 +237,7 @@ export class WebViewInspector {
       if (!hits.length) {
         if (!this.toldMissing && !this.sockets.size) {
           this.toldMissing = true
-          this.h.onInfo?.('Không thấy cổng DevTools của WebView (app cần build debug) — không bắt được lỗi JS / API')
+          this.h.onInfo?.(NO_WEB)
         }
         return
       }
@@ -295,7 +307,7 @@ export class WebViewInspector {
           }
         }
         if (this.mocks.length) await this.applyMocks(pageId, send)
-        const what = kind === 'tauri' ? ' (app Tauri — theo dõi cả lệnh JS → Rust)' : kind === 'cap' ? ' (miniapp — theo dõi cả lệnh gọi bridge)' : ''
+        const what = kind === 'tauri' ? ' (app Tauri, theo dõi cả lệnh trong app)' : kind === 'cap' ? ' (miniapp, theo dõi cả việc nhờ app làm)' : ''
         this.h.onInfo?.(`Đã kết nối WebView: ${title || pageUrl}${what}`)
       })()
     })
@@ -442,13 +454,26 @@ export class WebViewInspector {
           method: p.request.method,
           url,
           args: clip(p.request.postData),
+          reqHeaders: pairs({ ...p.request.headers, ...this.extra.get(id) }),
           resourceType: p.type,
           startedAt: Date.now(),
           mocked: this.mockedIds.get(id),
           page: this.sockets.get(pageId)?.title
         }
+        this.extra.delete(id)
         this.http.set(id, c)
         this.emitCall(c)
+        break
+      }
+      // What really went out, cookies included; comes before or after the event above.
+      case 'Network.requestWillBeSentExtraInfo': {
+        const id = `${pageId}:${p.requestId}`
+        const c = this.http.get(id)
+        if (c) c.reqHeaders = pairs({ ...Object.fromEntries((c.reqHeaders ?? []).map((h) => [h.name, h.value])), ...p.headers })
+        else {
+          this.extra.set(id, p.headers)
+          if (this.extra.size > 200) this.extra.delete(this.extra.keys().next().value!)
+        }
         break
       }
       case 'Network.responseReceived': {
@@ -456,6 +481,7 @@ export class WebViewInspector {
         if (!c) return
         c.status = p.response.status
         c.resourceType = p.type ?? c.resourceType
+        c.resHeaders = pairs(p.response.headers)
         ;(c as NetCall & { mime?: string }).mime = p.response.mimeType
         break
       }

@@ -19,7 +19,7 @@ function useUpdate(): UpdateInfo | null {
 }
 
 async function install(version: string): Promise<void> {
-  const ok = await ask(`Cài bản ${version}? ADB Kit sẽ đóng rồi tự mở lại. Lần chạy test hoặc phiên mirror đang dở sẽ dừng.`, { ok: 'Khởi động lại và cài' })
+  const ok = await ask(`Cài bản ${version}? ADB Kit sẽ đóng rồi tự mở lại. Lần chạy test hoặc kết nối đang mở sẽ dừng.`, { ok: 'Khởi động lại và cài' })
   if (ok) void window.api.update.install()
 }
 

@@ -3,6 +3,7 @@ import { FolderOpen, Search, Trash2 } from 'lucide-react'
 import type { SavedScript } from '@shared/automation'
 import { ask, tell } from '../lib/dialog'
 import { useTarget } from '../lib/target'
+import { explain } from '@shared/explain'
 
 const when = (at: number): string => {
   const d = new Date(at)
@@ -64,7 +65,7 @@ export function ScriptPicker({
   ]
   const remove = async (s: SavedScript): Promise<void> => {
     if (!(await ask(`Xóa kịch bản “${s.name}”?\n\nFile được chuyển vào thùng rác của máy tính.`, { danger: true, ok: 'Xóa' }))) return
-    await window.api.automation.remove(s.path).then(reload, (e: Error) => tell(e.message))
+    await window.api.automation.remove(s.path).then(reload, (e: Error) => tell(explain(e.message).text))
   }
 
   return (

@@ -26,7 +26,7 @@ export async function startQuick(serial: string, pkg: string, minutes: number, a
   try {
     quickStore.set({ result: await window.api.quick.start(serial, pkg, { minutes, avoid }) })
   } catch (e) {
-    quickStore.set({ error: (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') })
+    quickStore.set({ error: (e as Error).message })
   } finally {
     quickStore.set({ running: false, stopping: false })
     autoStore.set({ running: false, unlocked: false })

@@ -19,6 +19,7 @@ import { setClipboard } from '../lib/control'
 import { conformIssues } from '@shared/reqapi'
 import { ApiLive, CaptureBar, reportFor, useCapture, type Capture } from './ReqApiLive'
 import { PaneHandle } from './PaneHandle'
+import { FixNote } from './FixNote'
 import { ask } from '../lib/dialog'
 import { testByHand } from '../lib/suiteStore'
 
@@ -44,7 +45,7 @@ function useFill(serial: string): { fill: (p: Probe, f: ReqField) => Promise<voi
       if (/[^\x20-\x7e]/.test(p.value)) {
         window.api.mirror.control(setClipboard(p.value, true))
         setMsg('Đã dán qua clipboard vào ô đang chọn (cần đang mở màn hình phản chiếu)')
-      } else setMsg((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      } else setMsg((e as Error).message)
     }
   }
   return { fill, msg }
@@ -329,7 +330,7 @@ function TestNow({ doc, cases, onError }: { doc: ReqDoc; cases: ReqCase[]; onErr
     try {
       await testByHand(await window.api.req.testNow(doc.id, cases, metaOf(doc)))
     } catch (e) {
-      onError(`Chưa mở được Test tay: ${(e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`)
+      onError(`Chưa mở được Test tay: ${(e as Error).message}`)
     } finally {
       setBusy(false)
     }
@@ -480,13 +481,13 @@ function CheckTab({ doc, serial }: { doc: ReqDoc; serial: string }) {
         <div className="mini-head">
           <ScanSearch size={14} />
           <b>Soát màn hình đang mở so với tài liệu</b>
-          <span className="muted">đọc chữ & ô nhập trên điện thoại (native + WebView miniapp), không đọc giá trị đã nhập</span>
+          <span className="muted">đọc chữ & ô nhập trên điện thoại (kể cả trang web trong app), không đọc giá trị đã nhập</span>
           <span className="spacer" />
           <button className="iconbtn primary" disabled={busy} onClick={() => void run()}>
             {busy ? <Loader2 size={13} className="spin" /> : <ScanSearch size={13} />} Quét màn hình
           </button>
         </div>
-        {err && <div className="rq-msg bad">{err}</div>}
+        {err && <div className="rq-msg bad"><FixNote text={err} /></div>}
         {scan && (
           <div className="muted dt-note">
             App: {scan.pkg || '?'} · {scan.texts.length} dòng chữ · {scan.inputs.length} ô nhập{scan.pages.length ? ` · ${scan.pages.length} trang WebView` : ''}
@@ -584,7 +585,7 @@ export function ReqPanel({ serial }: { serial: string }) {
         setDoc(d)
       }
     } catch (e) {
-      setErr((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      setErr((e as Error).message)
     } finally {
       setBusy(false)
     }
@@ -638,7 +639,7 @@ export function ReqPanel({ serial }: { serial: string }) {
         )}
         {doc && tab !== 'cases' && <TestNow doc={doc} cases={cases} onError={setErr} />}
       </div>
-      {err && <div className="rq-msg bad rq-top-msg">{err}</div>}
+      {err && <div className="rq-msg bad rq-top-msg"><FixNote text={err} /></div>}
       {doc?.notes.length ? <div className="muted rq-top-msg rq-note" title={doc.notes.join('\n')}>{doc.notes.join(' · ')}</div> : null}
       {!doc ? (
         <div className="rq-drop" onClick={() => void importDoc()}>

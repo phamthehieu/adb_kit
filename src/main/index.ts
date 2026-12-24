@@ -30,7 +30,7 @@ import { captureEvidence, kbktFolder } from './manual'
 import type { EvidenceInput } from '../shared/manual'
 import { kbktNameOf, type ReqCase } from '../shared/reqdoc'
 import { readKbkt } from './kbkt'
-import { WebViewInspector } from './webview'
+import { NO_WEB, WebViewInspector } from './webview'
 import { ChuckerWatcher } from './chucker'
 import { exportApiProbeKbkt, sendApiRequest } from './apilab'
 import { exportPostmanCollection, importPostmanCollection, type ApiProbeRun, type ApiRequest, type SavedApiItem } from '../shared/apilab'
@@ -67,6 +67,7 @@ import {
   installApk,
   listDir,
   listPackages,
+  appNames,
   packageCatalog,
   foregroundPackage,
   isDebuggable,
@@ -483,11 +484,11 @@ async function startCapture(serial: string, pkg: string): Promise<void> {
         noteCall(pkg, c)
       },
       onInfo: (m) => {
-        if (!m.startsWith('Không thấy cổng DevTools')) return send('net:info', m)
+        if (m !== NO_WEB) return send('net:info', m)
         // Only complain when neither source works.
         void chkReady.then((ok) => {
           if (!ok)
-            send('net:info', 'Không thấy cổng DevTools của WebView, app cũng không có Chucker (cần bản build debug) — không bắt được API')
+            send('net:info', 'Chưa đọc được API: app chưa mở trang web nào, hoặc không phải bản debug')
         })
       },
       onError: (e) => {
@@ -1058,6 +1059,19 @@ function registerIpc(): void {
     const r = await adb(['disconnect', serial])
     return { ok: r.code === 0, output: (r.stdout + r.stderr).trim() }
   })
+  ipcMain.handle('device:reconnect', async (_e, serial: string) => {
+    // Wi-Fi phones have to be dialled again; a cable only needs its connection reset.
+    const wifi = /:\d+$/.test(serial)
+    if (wifi) await adb(['disconnect', serial])
+    const r = await adb(wifi ? ['connect', serial] : ['-s', serial, 'reconnect'])
+    const output = (r.stdout + r.stderr).trim()
+    return { ok: r.code === 0 && !/failed|cannot|unable|error/i.test(output), output }
+  })
+  ipcMain.handle('device:page', async (_e, serial: string, page: string) => {
+    await shell(serial, 'input keyevent WAKEUP')
+    const action = page === 'dev-options' ? 'APPLICATION_DEVELOPMENT_SETTINGS' : page === 'storage' ? 'INTERNAL_STORAGE_SETTINGS' : ''
+    if (action) await shell(serial, `am start -a android.settings.${action}`)
+  })
   ipcMain.handle('device:tcpip', async (_e, serial: string) => {
     // Find the Wi-Fi IP first, switch adbd to TCP mode, then connect to it.
     const ip = await adb(['-s', serial, 'shell', 'ip -f inet addr show wlan0'])
@@ -1112,11 +1126,19 @@ function registerIpc(): void {
   })
   ipcMain.handle('apk:install', (_e, serial: string, apk: string, flags: InstallFlags) => installApk(serial, apk, flags))
 
+  ipcMain.handle('apk:reinstall', async (_e, serial: string, apk: string, pkg: string, flags: InstallFlags) => {
+    if (!/^[\w.]+$/.test(pkg)) return { ok: false, output: 'Tên app không hợp lệ' }
+    const r = await adb(['-s', serial, 'uninstall', pkg], 60_000)
+    if (!/Success/.test(r.stdout)) return { ok: false, output: `Không gỡ được bản cũ: ${(r.stdout + r.stderr).trim()}` }
+    return installApk(serial, apk, flags)
+  })
+
   ipcMain.handle('logcat:start', (_e, serial: string) => logcat.start(serial))
   ipcMain.handle('logcat:stop', () => logcat.stop())
   ipcMain.handle('logcat:clear', (_e, serial: string) => adb(['-s', serial, 'logcat', '-c']))
   ipcMain.handle('apps:list', (_e, serial: string) => listPackages(serial))
   ipcMain.handle('apps:catalog', (_e, serial: string) => packageCatalog(serial))
+  ipcMain.handle('apps:names', (_e, serial: string) => appNames(serial, jarPath))
   ipcMain.handle('apps:restart', async (_e, serial: string, pkg: string) => {
     await shell(serial, `am force-stop ${q(pkg)}`)
     if (await launchTimed(serial, pkg)) return

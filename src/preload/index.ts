@@ -45,6 +45,7 @@ import type { ExploreOptions, ExploreProgress } from '../main/explore'
 import type { LoginResult } from '../shared/login'
 import type { QuickOptions, QuickProgress, QuickResult } from '../shared/quick'
 import type { ReqCase, ReqDoc, ReqDocInfo, ScreenScan } from '../shared/reqdoc'
+import { cleanError } from '../shared/explain'
 import type { ApiProbeRun, ApiRequest, ApiResponse, SavedApiItem } from '../shared/apilab'
 import type { MatrixItem } from '../shared/formfactors'
 
@@ -69,7 +70,12 @@ function on<T extends unknown[]>(channel: string, cb: (...args: T) => void): () 
   ipcRenderer.on(channel, listener)
   return () => ipcRenderer.removeListener(channel, listener)
 }
-const invoke = ipcRenderer.invoke.bind(ipcRenderer)
+/** Errors from the main process arrive with Electron's own prefix, which means nothing to users. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const invoke = (channel: string, ...args: unknown[]): Promise<any> =>
+  ipcRenderer.invoke(channel, ...args).catch((e: Error) => {
+    throw new Error(cleanError(e.message))
+  })
 
 const api = {
   adbInfo: (): Promise<{ path: string; version: string }> => invoke('adb:info'),
@@ -80,6 +86,10 @@ const api = {
   connect: (addr: string): Promise<CmdResult> => invoke('device:connect', addr),
   pair: (addr: string, code: string): Promise<CmdResult> => invoke('device:pair', addr, code),
   disconnect: (serial: string): Promise<CmdResult> => invoke('device:disconnect', serial),
+  /** Reset the connection to a phone that stopped answering. */
+  reconnect: (serial: string): Promise<CmdResult> => invoke('device:reconnect', serial),
+  /** Open a page of the phone's settings, or turn its screen on. */
+  phonePage: (serial: string, page: 'dev-options' | 'storage' | 'wake'): Promise<void> => invoke('device:page', serial, page),
   enableWifi: (serial: string): Promise<CmdResult> => invoke('device:tcpip', serial),
   screenshot: (serial: string): Promise<string> => invoke('device:screenshot', serial),
   disableAutoRotate: (serial: string): Promise<boolean> => invoke('device:disable-auto-rotate', serial),
@@ -104,7 +114,10 @@ const api = {
   apk: {
     pick: (): Promise<string | null> => invoke('apk:pick'),
     install: (serial: string, path: string, flags: InstallFlags): Promise<CmdResult> =>
-      invoke('apk:install', serial, path, flags)
+      invoke('apk:install', serial, path, flags),
+    /** Uninstall `pkg` (its data goes too), then install. */
+    reinstall: (serial: string, path: string, pkg: string, flags: InstallFlags): Promise<CmdResult> =>
+      invoke('apk:reinstall', serial, path, pkg, flags)
   },
 
   logcat: {
@@ -116,6 +129,8 @@ const api = {
   apps: {
     list: (serial: string): Promise<string[]> => invoke('apps:list', serial),
     catalog: (serial: string): Promise<{ all: string[]; user: string[] }> => invoke('apps:catalog', serial),
+    /** Names people know apps by, for the apps that have an icon. */
+    names: (serial: string): Promise<Record<string, string>> => invoke('apps:names', serial),
     foreground: (serial: string): Promise<string | null> => invoke('apps:foreground', serial),
     /** Stop the app and open it again at its first screen. */
     restart: (serial: string, pkg: string): Promise<void> => invoke('apps:restart', serial, pkg),

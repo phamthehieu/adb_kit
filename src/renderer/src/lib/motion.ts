@@ -8,7 +8,8 @@ export const reducedMotion = (): boolean => window.matchMedia('(prefers-reduced-
  * where View Transitions are missing or the user asked for reduced motion.
  */
 export function withTransition(update: () => void): void {
-  const d = document as Document & { startViewTransition?: (cb: () => void) => unknown }
+  const d = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } }
   if (!d.startViewTransition || reducedMotion()) return update()
-  d.startViewTransition(() => flushSync(update))
+  // Another change right after this one skips the animation, which is fine.
+  d.startViewTransition(() => flushSync(update)).ready.catch(() => {})
 }

@@ -1,3 +1,4 @@
+import { safeCall } from '../shared/safecall'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import JSZip from 'jszip'
@@ -76,7 +77,7 @@ export async function snapBug(serial: string, reportsRoot: string): Promise<BugS
   if (ui) writeFileSync(join(dir, 'ui.json'), JSON.stringify(ui, null, 1))
   const activity = /\{\S+ u\d+ (\S+)/.exec(act.stdout)?.[1] ?? null
   // Crash buffer: an older crash belongs to an earlier test, not to this report.
-  const crashText = recentLines(crash.stdout, at, 3 * 60_000).join('\n').trim()
+  const crashText = withoutHelpers(recentLines(crash.stdout, at, 3 * 60_000)).join('\n').trim()
   const id = basename(dir)
   const callList = recentCalls(pkg)
   const errList = recentErrors(pkg)
@@ -102,6 +103,22 @@ function recentLines(text: string, at: Date, ms: number): string[] {
     const t = new Date(year, Number(m[1]) - 1, Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])).getTime()
     return t >= at.getTime() - ms
   })
+}
+
+/**
+ * Crash lines without those of helpers started over adb (the mirror's own server, uiautomator…):
+ * they are not the app under test, and a ticket must not blame it for them.
+ */
+export function withoutHelpers(lines: string[]): string[] {
+  const pid = (l: string): string => /^\S+ \S+\s+(\d+)/.exec(l)?.[1] ?? ''
+  const helpers = new Set<string>()
+  for (const l of lines) if (/Cmdline: (\/system\/bin\/)?app_process|>>> (\/system\/bin\/)?app_process/.test(l)) helpers.add(pid(l))
+  // The process that died says so itself, under its own id: "Fatal signal 6 … pid 22037".
+  for (const l of lines) {
+    const died = helpers.has(pid(l)) && /\bpid: (\d+)/.exec(l)
+    if (died) helpers.add(died[1])
+  }
+  return lines.filter((l) => !helpers.has(pid(l)))
 }
 
 export function discardBug(id: string): void {
@@ -147,7 +164,7 @@ export async function saveBug(id: string, input: BugInput): Promise<BugResult> {
     return { name, ...v }
   })
   if (callList.some((c) => c.kind === 'http')) writeFileSync(join(s.dir, 'api.har'), JSON.stringify(harOf(callList), null, 1))
-  if (callList.length) writeFileSync(join(s.dir, 'calls.json'), JSON.stringify(callList, null, 1))
+  if (callList.length) writeFileSync(join(s.dir, 'calls.json'), JSON.stringify(callList.map(safeCall), null, 1))
 
   const ctx: Ctx = { s, input, pkg, version, callList, errList, appLines, videos }
   const markdown = toMarkdown(ctx)
@@ -193,7 +210,7 @@ function crashSummary(crash: string): string {
 function toMarkdown(x: Ctx): string {
   const { s, input } = x
   const d = s.device
-  const bad = x.callList.filter(callFailed).slice(-6)
+  const bad = x.callList.filter(callFailed).slice(-6).map(safeCall)
   const js = x.errList.filter((e) => e.kind === 'exception' || e.kind === 'console').slice(-3)
   const crash = crashSummary(s.crash)
   const t0 = s.at.getTime()
@@ -234,7 +251,7 @@ function toHtml(x: Ctx): string {
   const t0 = s.at.getTime()
   const crash = crashSummary(s.crash)
   const row = (k: string, v: string): string => (v ? `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>` : '')
-  const calls = x.callList.slice(-150)
+  const calls = x.callList.slice(-150).map(safeCall)
   const log = x.appLines.length ? x.appLines.slice(-500) : s.logcat.split(/\r?\n/).slice(-300)
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${esc(input.title || 'Báo lỗi')}</title>
 <style>
@@ -275,7 +292,7 @@ ${row('Màn đang mở', s.activity ?? '')}
 <h2>Thao tác trước khi lỗi</h2><div class="card">${
     input.trail.length
       ? `<ol>${input.trail.map((t) => `<li>${esc(t.text)} <span class="muted">(${ago(t0, t.at)})</span></li>`).join('')}</ol>`
-      : '<span class="muted">Không có thao tác nào trên màn mirror trong 3 phút trước đó — xem video.</span>'
+      : '<span class="muted">Không có thao tác nào trong 3 phút trước đó, hãy xem video.</span>'
   }</div>
 </div></div>
 
@@ -290,13 +307,13 @@ ${
   }
 ${
     calls.length
-      ? `<h2>API &amp; bridge gần nhất (${x.callList.length}${x.callList.length > calls.length ? `, hiện ${calls.length} cuối` : ''})</h2>
+      ? `<h2>API gần nhất (${x.callList.length}${x.callList.length > calls.length ? `, hiện ${calls.length} cuối` : ''})</h2>
 <div class="card"><table class="calls"><tr><th>Lúc</th><th>Lời gọi</th><th>Kết quả</th><th>Thời gian</th></tr>${calls
           .map(
             (c) =>
               `<tr class="${callFailed(c) ? 'bad' : ''}"><td>${esc(fmtTime(c.startedAt))}</td><td>${esc(callLabel(c))}${c.page ? ` <span class="muted">· ${esc(c.page)}</span>` : ''}</td><td>${esc(callStatus(c))}</td><td>${c.durationMs ?? ''}${c.durationMs !== undefined ? ' ms' : ''}</td></tr>`
           )
-          .join('')}</table><p class="muted">Chi tiết đầy đủ (header, body): api.har — mở bằng Chrome DevTools → Network → Import HAR; calls.json cho lệnh bridge.</p></div>`
+          .join('')}</table><p class="muted">Chi tiết đầy đủ (header, body): api.har — mở bằng Chrome DevTools → Network → Import HAR; calls.json cho lệnh trong app.</p></div>`
       : ''
   }
 <h2>Logcat ${x.appLines.length ? `của app (${x.appLines.length} dòng${x.appLines.length > log.length ? `, hiện ${log.length} cuối` : ''})` : '(toàn máy, 300 dòng cuối)'}</h2>

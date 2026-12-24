@@ -4,6 +4,7 @@ import { perfRemarks, type QuickCrash, type QuickPhase, type QuickResult } from 
 import { startQuick, stopQuick, useQuick } from '../lib/quick'
 import { useTarget } from '../lib/target'
 import { NeedApp, TargetName } from './TargetBar'
+import { FixNote } from './FixNote'
 
 const MINUTES: [number, string][] = [
   [2, 'Lướt qua, khoảng 2 phút'],
@@ -149,7 +150,7 @@ export function QuickPanel({ serial }: { serial: string }) {
   if (!pkg) return <NeedApp serial={serial} why="để kiểm tra" />
   return (
     <div className="qk">
-      {q.error && <div className="ck-note bad">{q.error}</div>}
+      {q.error && <div className="ck-note bad"><FixNote text={q.error} /></div>}
       <div className="qk-intro">
         <Zap size={26} />
         <b>ADB Kit tự dùng thử app rồi viết báo cáo</b>

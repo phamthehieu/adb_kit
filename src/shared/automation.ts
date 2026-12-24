@@ -373,7 +373,7 @@ export function expectedOf(s: Script): string {
       )
     else if (st.type === 'httpReq')
       lines.push(
-        `Bắn API ${st.method} ${st.url.replace(/^https?:\/\/[^/]+/, '') || st.url} → ${st.expectStatus ? `HTTP ${st.expectStatus}` : '2xx'}${st.expectBody ? `, thoả "${st.expectBody}"` : ''}${st.maxMs ? ` (≤ ${st.maxMs} ms)` : ''}`
+        `Gửi API ${st.method} ${st.url.replace(/^https?:\/\/[^/]+/, '') || st.url} → ${st.expectStatus ? `HTTP ${st.expectStatus}` : '2xx'}${st.expectBody ? `, thoả "${st.expectBody}"` : ''}${st.maxMs ? ` (≤ ${st.maxMs} ms)` : ''}`
       )
     else if (st.type === 'permCheck') lines.push(`Quyền ${shortPerm(st.permission)} ${st.expect === 'granted' ? 'được cấp' : 'bị từ chối'}`)
     else if (st.type === 'visual') lines.push(`Màn hình giống ảnh chuẩn "${st.name}" (lệch ≤ ${st.tolerance}%)`)
@@ -653,7 +653,7 @@ export function describeStep(s: Step): string {
       const cond: string[] = [s.expectStatus ? `status ${s.expectStatus}` : '2xx']
       if (s.expectBody) cond.push(`thoả "${s.expectBody}"`)
       if (s.maxMs) cond.push(`≤ ${s.maxMs} ms`)
-      return `Bắn API ${s.method || 'POST'} ${s.url.replace(/^https?:\/\/[^/]+/, '') || s.url} — ${cond.join(', ')}`
+      return `Gửi API ${s.method || 'POST'} ${s.url.replace(/^https?:\/\/[^/]+/, '') || s.url} — ${cond.join(', ')}`
     }
     case 'visual':
       return `So sánh màn hình với ảnh chuẩn "${s.name}" (lệch tối đa ${s.tolerance}%)`

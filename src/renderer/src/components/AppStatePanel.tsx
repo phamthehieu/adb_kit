@@ -4,6 +4,7 @@ import type { AppStateMeta } from '@shared/appstate'
 import { PackagePicker } from './PackagePicker'
 import { useTarget } from '../lib/target'
 import { TargetName } from './TargetBar'
+import { FixNote } from './FixNote'
 import { ask } from '../lib/dialog'
 
 /** Fields of the "Khôi phục trạng thái app" step in a script: app, which saved state, open afterwards. */
@@ -31,7 +32,7 @@ export function StateStepFields({
   const stop = (e: React.MouseEvent): void => e.stopPropagation()
   return (
     <>
-      <PackagePicker serial={serial} className="sm grow" value={pkg} placeholder="package" onChange={(p) => onChange({ pkg: p })} />
+      <PackagePicker serial={serial} className="sm grow" value={pkg} placeholder="Chọn app…" onChange={(p) => onChange({ pkg: p })} />
       <select className="input sm" value={name} onClick={stop} onChange={(e) => onChange({ name: e.target.value })} aria-label="Trạng thái đã lưu" style={{ width: 200 }}>
         <option value="">— chọn trạng thái đã lưu —</option>
         {name && !names.includes(name) && <option value={name}>{name} (chưa có trên máy này)</option>}
@@ -139,7 +140,7 @@ export function AppStateTab({ serial }: { serial: string }) {
 
       {msg && (
         <div className={`st-msg ${msg.bad ? 'bad' : 'ok'}`}>
-          {msg.text}
+          {msg.bad ? <FixNote text={msg.text} /> : msg.text}
           {msg.warn && <div className="st-warn">⚠ {msg.warn}</div>}
         </div>
       )}
@@ -245,7 +246,7 @@ export function AppStateTab({ serial }: { serial: string }) {
           ))}
         </div>
         <div className="st-hint">
-          Dùng trong test tự động: tab <b>Tự động test</b> › <b>Thêm bước</b> › <b>Khôi phục trạng thái app</b> — mỗi testcase bắt đầu từ đúng tài khoản mà không phải đăng nhập lại.
+          Dùng trong test tự động: mục <b>Kịch bản tự động</b> › <b>Thêm bước</b> › <b>Khôi phục trạng thái app</b> — mỗi testcase bắt đầu từ đúng tài khoản mà không phải đăng nhập lại.
         </div>
       </section>
     </div>

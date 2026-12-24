@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { FileUp, Loader2, PackagePlus } from 'lucide-react'
+import { FixNote } from './FixNote'
 import type { InstallFlags } from '@shared/types'
 
 export interface InstallRecord {
@@ -53,10 +54,10 @@ export function InstallPanel({ apk, setApk, history, onInstall }: Props) {
           </button>
         </div>
         {apk && <div className="apkname">{apk.split(/[\\/]/).pop()}</div>}
-        {flag('replace', 'Ghi đè app đang có (-r)')}
-        {flag('downgrade', 'Cho phép hạ phiên bản (-d)')}
-        {flag('grant', 'Cấp sẵn mọi quyền runtime (-g)')}
-        {flag('test', 'Cho phép APK chỉ để test (-t)')}
+        {flag('replace', 'Cài đè lên bản đang có (giữ dữ liệu)')}
+        {flag('downgrade', 'Cho phép cài bản cũ hơn')}
+        {flag('grant', 'Cấp sẵn mọi quyền (máy ảnh, vị trí…)')}
+        {flag('test', 'Nhận cả bản chỉ dành để test')}
         <button className="iconbtn primary" disabled={!apk || busy} onClick={() => apk && onInstall(apk, flags)}>
           {busy ? <Loader2 size={13} className="spin" /> : <PackagePlus size={13} />} Cài đặt
         </button>
@@ -69,7 +70,7 @@ export function InstallPanel({ apk, setApk, history, onInstall }: Props) {
                 <span>{h.name}</span>
                 <span className={h.ok === null ? '' : h.ok ? 'ok' : 'bad'}>{h.ok === null ? 'đang cài…' : h.ok ? 'đã cài' : 'thất bại'}</span>
               </div>
-              {h.output && <div className="o">{h.output}</div>}
+              {h.ok === false ? <FixNote text={h.output} only={i === 0 ? undefined : []} /> : h.output && <div className="o">{h.output}</div>}
               <div className="o">{h.at}</div>
             </div>
           ))}

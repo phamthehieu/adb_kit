@@ -40,6 +40,8 @@ export interface Tool {
   icon: React.ReactNode
   name: string
   desc: string
+  /** Topic of the guide behind "Cách dùng". */
+  help: string
 }
 export interface ToolGroup {
   id: string
@@ -56,14 +58,14 @@ export const TOOL_GROUPS: ToolGroup[] = [
     name: 'Kiểm thử',
     icon: <ClipboardCheck size={15} />,
     tools: [
-      { id: 'quick', panel: 'quick', icon: <Zap size={i} />, name: 'Kiểm tra nhanh', desc: 'Một nút: tự dùng thử cả app rồi viết báo cáo' },
-      { id: 'manual', panel: 'auto', tab: ['autoTab', 'manual'], icon: <ClipboardCheck size={i} />, name: 'Test tay theo KBKT', desc: 'Bấm Đạt / Lỗi, bằng chứng tự lưu và gắn vào Excel' },
-      { id: 'script', panel: 'auto', tab: ['autoTab', 'script'], icon: <Bot size={i} />, name: 'Kịch bản tự động', desc: 'Ghi thao tác một lần, chạy lại bao nhiêu lần cũng được' },
-      { id: 'suite', panel: 'auto', tab: ['autoTab', 'suite'], icon: <ListChecks size={i} />, name: 'Bộ test', desc: 'Chạy nhiều kịch bản liền nhau, xuất KBKT' },
-      { id: 'explore', panel: 'auto', tab: ['autoTab', 'explore'], icon: <Compass size={i} />, name: 'Tự khám phá app', desc: 'ADB Kit tự bấm khắp app để tìm crash và lỗi giao diện' },
-      { id: 'req', panel: 'req', icon: <FileText size={i} />, name: 'Tài liệu yêu cầu (BA)', desc: 'Từ file Word ra testcase, soát màn hình theo tài liệu' },
-      { id: 'perf', panel: 'perf', icon: <Gauge size={i} />, name: 'Hiệu năng', desc: 'App có giật, nặng, nóng máy không' },
-      { id: 'stress', panel: 'stress', icon: <Hammer size={i} />, name: 'Tình huống khó', desc: 'App bị tắt đột ngột, thiếu RAM, đổi giờ, đầy bộ nhớ' }
+      { id: 'quick', help: 'quick', panel: 'quick', icon: <Zap size={i} />, name: 'Kiểm tra nhanh', desc: 'Một nút: tự dùng thử cả app rồi viết báo cáo' },
+      { id: 'manual', help: 'manual', panel: 'auto', tab: ['autoTab', 'manual'], icon: <ClipboardCheck size={i} />, name: 'Test tay theo KBKT', desc: 'Bấm Đạt / Lỗi, bằng chứng tự lưu và gắn vào Excel' },
+      { id: 'script', help: 'auto', panel: 'auto', tab: ['autoTab', 'script'], icon: <Bot size={i} />, name: 'Kịch bản tự động', desc: 'Ghi thao tác một lần, chạy lại bao nhiêu lần cũng được' },
+      { id: 'suite', help: 'suite', panel: 'auto', tab: ['autoTab', 'suite'], icon: <ListChecks size={i} />, name: 'Bộ test', desc: 'Chạy nhiều kịch bản liền nhau, xuất KBKT' },
+      { id: 'explore', help: 'explore', panel: 'auto', tab: ['autoTab', 'explore'], icon: <Compass size={i} />, name: 'Tự khám phá app', desc: 'ADB Kit tự bấm khắp app để tìm crash và lỗi giao diện' },
+      { id: 'req', help: 'req', panel: 'req', icon: <FileText size={i} />, name: 'Tài liệu yêu cầu (BA)', desc: 'Từ file Word ra testcase, soát màn hình theo tài liệu' },
+      { id: 'perf', help: 'perf', panel: 'perf', icon: <Gauge size={i} />, name: 'Hiệu năng', desc: 'App có giật, nặng, nóng máy không' },
+      { id: 'stress', help: 'stress', panel: 'stress', icon: <Hammer size={i} />, name: 'Tình huống khó', desc: 'App bị tắt đột ngột, thiếu RAM, đổi giờ, đầy bộ nhớ' }
     ]
   },
   {
@@ -71,10 +73,10 @@ export const TOOL_GROUPS: ToolGroup[] = [
     name: 'Giao diện',
     icon: <ScanEye size={15} />,
     tools: [
-      { id: 'scan', panel: 'check', tab: ['checkTab', 'scan'], icon: <ScanEye size={i} />, name: 'Soát giao diện', desc: 'Tìm chữ bị cắt, vùng bấm quá nhỏ, chữ khó đọc' },
-      { id: 'conf', panel: 'check', tab: ['checkTab', 'conf'], icon: <SlidersHorizontal size={i} />, name: 'Chữ to, chế độ tối, ngôn ngữ', desc: 'Đổi nhanh cấu hình máy rồi khôi phục lại' },
-      { id: 'matrix', panel: 'check', tab: ['checkTab', 'matrix'], icon: <Layers size={i} />, name: 'Máy gập và tablet', desc: 'Xem app trên nhiều cỡ màn hình bằng một máy' },
-      { id: 'figma', panel: 'figma', icon: <Ruler size={i} />, name: 'So với Figma', desc: 'Đo màn hình thật so với bản thiết kế' }
+      { id: 'scan', help: 'check', panel: 'check', tab: ['checkTab', 'scan'], icon: <ScanEye size={i} />, name: 'Soát giao diện', desc: 'Tìm chữ bị cắt, vùng bấm quá nhỏ, chữ khó đọc' },
+      { id: 'conf', help: 'check', panel: 'check', tab: ['checkTab', 'conf'], icon: <SlidersHorizontal size={i} />, name: 'Chữ to, chế độ tối, ngôn ngữ', desc: 'Đổi nhanh cấu hình máy rồi khôi phục lại' },
+      { id: 'matrix', help: 'check', panel: 'check', tab: ['checkTab', 'matrix'], icon: <Layers size={i} />, name: 'Máy gập và tablet', desc: 'Xem app trên nhiều cỡ màn hình bằng một máy' },
+      { id: 'figma', help: 'figma', panel: 'figma', icon: <Ruler size={i} />, name: 'So với Figma', desc: 'Đo màn hình thật so với bản thiết kế' }
     ]
   },
   {
@@ -82,9 +84,9 @@ export const TOOL_GROUPS: ToolGroup[] = [
     name: 'API & mạng',
     icon: <Network size={15} />,
     tools: [
-      { id: 'net', panel: 'net', icon: <Network size={i} />, name: 'Mạng / API', desc: 'Xem API app đang gọi; giả lập lỗi server, mạng chậm' },
-      { id: 'apilab', panel: 'apilab', icon: <FlaskConical size={i} />, name: 'Thử API', desc: 'Tự gửi API lên server và kiểm tra kết quả' },
-      { id: 'mini', panel: 'mini', icon: <AppWindow size={i} />, name: 'Miniapp', desc: 'Soi trang web trong app, đo thời gian mở' }
+      { id: 'net', help: 'net', panel: 'net', icon: <Network size={i} />, name: 'Mạng / API', desc: 'Xem API app đang gọi; giả lập lỗi server, mạng chậm' },
+      { id: 'apilab', help: 'net', panel: 'apilab', icon: <FlaskConical size={i} />, name: 'Thử API', desc: 'Tự gửi API lên server và kiểm tra kết quả' },
+      { id: 'mini', help: 'mini', panel: 'mini', icon: <AppWindow size={i} />, name: 'Miniapp', desc: 'Soi trang web trong app, đo thời gian mở' }
     ]
   },
   {
@@ -92,13 +94,13 @@ export const TOOL_GROUPS: ToolGroup[] = [
     name: 'Dữ liệu app',
     icon: <Database size={15} />,
     tools: [
-      { id: 'otp', panel: 'data', tab: ['dataTab', 'otp'], icon: <MessageSquareText size={i} />, name: 'OTP và tài khoản test', desc: 'Điền mã và tài khoản bằng một chạm' },
-      { id: 'state', panel: 'data', tab: ['dataTab', 'state'], icon: <KeyRound size={i} />, name: 'Đăng nhập sẵn', desc: 'Lưu và khôi phục trạng thái đã đăng nhập' },
-      { id: 'data', panel: 'data', tab: ['dataTab', 'app'], icon: <Database size={i} />, name: 'Xem dữ liệu app', desc: 'Cài đặt đã lưu và cơ sở dữ liệu (bản debug)' },
-      { id: 'links', panel: 'data', tab: ['dataTab', 'links'], icon: <Link2 size={i} />, name: 'Mở thẳng một màn hình', desc: 'Deep link và các màn hình của app' },
-      { id: 'perm', panel: 'perm', icon: <ShieldCheck size={i} />, name: 'Quyền của app', desc: 'Máy ảnh, vị trí, thông báo… hoặc như mới cài' },
-      { id: 'push', panel: 'push', icon: <BellRing size={i} />, name: 'Thông báo thử', desc: 'Chạm vào thông báo xem app mở đúng màn hình không' },
-      { id: 'gps', panel: 'check', tab: ['checkTab', 'gps'], icon: <MapPin size={i} />, name: 'Vị trí GPS giả', desc: 'Đặt điện thoại ở nơi khác, hoặc đi từ A đến B' }
+      { id: 'otp', help: 'data', panel: 'data', tab: ['dataTab', 'otp'], icon: <MessageSquareText size={i} />, name: 'OTP và tài khoản test', desc: 'Điền mã và tài khoản bằng một chạm' },
+      { id: 'state', help: 'appstate', panel: 'data', tab: ['dataTab', 'state'], icon: <KeyRound size={i} />, name: 'Đăng nhập sẵn', desc: 'Lưu và khôi phục trạng thái đã đăng nhập' },
+      { id: 'data', help: 'appdata', panel: 'data', tab: ['dataTab', 'app'], icon: <Database size={i} />, name: 'Xem dữ liệu app', desc: 'Cài đặt đã lưu và cơ sở dữ liệu (bản debug)' },
+      { id: 'links', help: 'links', panel: 'data', tab: ['dataTab', 'links'], icon: <Link2 size={i} />, name: 'Mở thẳng một màn hình', desc: 'Deep link và các màn hình của app' },
+      { id: 'perm', help: 'perm', panel: 'perm', icon: <ShieldCheck size={i} />, name: 'Quyền của app', desc: 'Máy ảnh, vị trí, thông báo… hoặc như mới cài' },
+      { id: 'push', help: 'push', panel: 'push', icon: <BellRing size={i} />, name: 'Thông báo thử', desc: 'Chạm vào thông báo xem app mở đúng màn hình không' },
+      { id: 'gps', help: 'check', panel: 'check', tab: ['checkTab', 'gps'], icon: <MapPin size={i} />, name: 'Vị trí GPS giả', desc: 'Đặt điện thoại ở nơi khác, hoặc đi từ A đến B' }
     ]
   },
   {
@@ -106,16 +108,21 @@ export const TOOL_GROUPS: ToolGroup[] = [
     name: 'Điện thoại',
     icon: <Smartphone size={15} />,
     tools: [
-      { id: 'files', panel: 'files', icon: <FolderTree size={i} />, name: 'Tệp', desc: 'Chép tệp giữa điện thoại và máy tính' },
-      { id: 'logcat', panel: 'logcat', icon: <ScrollText size={i} />, name: 'Log của máy (Logcat)', desc: 'Tìm lý do app bị crash' },
-      { id: 'shell', panel: 'shell', icon: <SquareTerminal size={i} />, name: 'Dòng lệnh (Shell)', desc: 'Chạy lệnh adb shell' },
-      { id: 'desk', panel: 'desk', icon: <MonitorSmartphone size={i} />, name: 'Bảng theo dõi', desc: 'Biến điện thoại thành màn hình phụ của máy tính' }
+      { id: 'files', help: 'files', panel: 'files', icon: <FolderTree size={i} />, name: 'Tệp', desc: 'Chép tệp giữa điện thoại và máy tính' },
+      { id: 'logcat', help: 'logcat', panel: 'logcat', icon: <ScrollText size={i} />, name: 'Log của máy (Logcat)', desc: 'Tìm lý do app bị crash' },
+      { id: 'shell', help: 'shell', panel: 'shell', icon: <SquareTerminal size={i} />, name: 'Dòng lệnh (Shell)', desc: 'Chạy lệnh adb shell' },
+      { id: 'desk', help: 'desk', panel: 'desk', icon: <MonitorSmartphone size={i} />, name: 'Bảng theo dõi', desc: 'Biến điện thoại thành màn hình phụ của máy tính' }
     ]
   }
 ]
 
+export const ALL_TOOLS: Tool[] = TOOL_GROUPS.flatMap((g) => g.tools)
+
 /** Is this the tool that is open now? Panels with tabs are told apart by the tab they remember. */
 export const isOpen = (t: Tool, panel: Panel): boolean => t.panel === panel && (!t.tab || localStorage.getItem(t.tab[0]) === t.tab[1])
+
+/** The tool a panel is showing (the first of its tabs until one was chosen). */
+export const openTool = (panel: Panel): Tool | undefined => ALL_TOOLS.find((t) => isOpen(t, panel)) ?? ALL_TOOLS.find((t) => t.panel === panel)
 
 const TAB_EVENT = 'adbkit:tab'
 

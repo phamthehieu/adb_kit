@@ -10,6 +10,7 @@ import { useTab } from '../lib/tools'
 import { TargetName } from './TargetBar'
 import { ask } from '../lib/dialog'
 import { AppStateTab } from './AppStatePanel'
+import { FixNote } from './FixNote'
 
 /* ------------------------------------------------------------ OTP + accounts */
 
@@ -160,7 +161,7 @@ function OtpTab({ serial }: { serial: string }) {
 /* ------------------------------------------------------------ App data */
 
 const fmtSize = (n: number): string => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n > 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`)
-const KIND_LABEL: Record<DataFile['kind'], string> = { prefs: 'SharedPreferences', db: 'Database (SQLite)', mmkv: 'MMKV', other: 'Khác' }
+const KIND_LABEL: Record<DataFile['kind'], string> = { prefs: 'Cài đặt đã lưu (SharedPreferences)', db: 'Cơ sở dữ liệu (SQLite)', mmkv: 'Cài đặt đã lưu (MMKV)', other: 'Khác' }
 
 function AppDataTab({ serial }: { serial: string }) {
   const { pkg } = useTarget()
@@ -217,7 +218,7 @@ function AppDataTab({ serial }: { serial: string }) {
         {!pkg && (
           <ol className="otp-steps">
             <li>Mở <b>app bản debug</b> cần xem trên điện thoại (hoặc chọn ở ô “App đang test”).</li>
-            <li>Chọn một file trong danh sách: SharedPreferences sửa được, database và MMKV chỉ xem.</li>
+            <li>Chọn một file trong danh sách: file cài đặt sửa được, cơ sở dữ liệu chỉ xem.</li>
           </ol>
         )}
         {(['prefs', 'db', 'mmkv', 'other'] as const).map((k) => {
@@ -307,7 +308,7 @@ function PrefsView({ serial, pkg, file }: { serial: string; pkg: string; file: D
           {saving ? <Loader2 size={12} className="spin" /> : <Save size={12} />} Lưu (đóng app)
         </button>
       </div>
-      {err && <div className="ck-note bad">{err}</div>}
+      {err && <div className="ck-note bad"><FixNote text={err} /></div>}
       {msg && !dirty && <div className="ck-note">{msg}</div>}
       {rows && (
         <table className="mini-table dt-table">
@@ -437,7 +438,7 @@ function DbView({ serial, pkg, file }: { serial: string; pkg: string; file: Data
           {busy ? <Loader2 size={12} className="spin" /> : <Play size={12} />} Chạy
         </button>
       </div>
-      {err && <div className="ck-note bad">{err}</div>}
+      {err && <div className="ck-note bad"><FixNote text={err} /></div>}
       {res && (
         <div className="dt-grid">
           <table className="mini-table">
@@ -488,7 +489,7 @@ function MmkvView({ serial, pkg, file }: { serial: string; pkg: string; file: Da
         <span className="spacer" />
         <input className="input" placeholder="Lọc…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 170 }} />
       </div>
-      {err && <div className="ck-note bad">{err}</div>}
+      {err && <div className="ck-note bad"><FixNote text={err} /></div>}
       {rows && (
         <table className="mini-table dt-table">
           <thead>
@@ -568,7 +569,7 @@ function LinksTab({ serial }: { serial: string }) {
       /* empty */
     }
     if (!list.some((l) => l.url === url)) localStorage.setItem('miniLinks', JSON.stringify([...list, { name: url, url }]))
-    setMsg({ text: 'Đã lưu vào "Mở link nhanh" (tab Miniapp)' })
+    setMsg({ text: 'Đã lưu vào "Mở link nhanh" (mục Miniapp)' })
   }
 
   return (
@@ -578,10 +579,10 @@ function LinksTab({ serial }: { serial: string }) {
         <button className="iconbtn" disabled={!pkg || loading} onClick={() => void load()} title="Đọc lại">
           {loading ? <Loader2 size={12} className="spin" /> : <RefreshCw size={12} />}
         </button>
-        <span className="muted">Đọc từ manifest của app trên máy — không cần bản debug</span>
+        <span className="muted">Đọc từ app trên máy, không cần bản debug</span>
       </div>
-      {err && <div className="ck-note bad">{err}</div>}
-      {msg && <div className={`ck-note ${msg.bad ? 'bad' : ''}`}>{msg.text}</div>}
+      {err && <div className="ck-note bad"><FixNote text={err} /></div>}
+      {msg && <div className={`ck-note ${msg.bad ? 'bad' : ''}`}>{msg.bad ? <FixNote text={msg.text} /> : msg.text}</div>}
       {res && (
         <>
           <section className="mini-sec">
@@ -590,7 +591,7 @@ function LinksTab({ serial }: { serial: string }) {
               <b>Deep link ({res.links.length})</b>
               <span className="muted">sửa phần sau link (id, tham số) rồi bấm Mở</span>
             </div>
-            {res.links.length === 0 && <div className="steps-empty">App không khai báo deep link nào.</div>}
+            {res.links.length === 0 && <div className="steps-empty">App không có đường dẫn mở thẳng màn hình nào.</div>}
             {res.links.map((l) => {
               const v = edit[l.url] ?? l.url
               return (
@@ -641,9 +642,9 @@ export function DataPanel({ serial }: { serial: string }) {
       <div className="panel-head">
         <div className="seg">
           <button className={tab === 'otp' ? 'on' : ''} onClick={() => pick('otp')}>OTP &amp; tài khoản test</button>
-          <button className={tab === 'app' ? 'on' : ''} onClick={() => pick('app')}>Dữ liệu app</button>
-          <button className={tab === 'state' ? 'on' : ''} onClick={() => pick('state')} title="Lưu và khôi phục đăng nhập / dữ liệu app trong vài giây">Trạng thái app</button>
-          <button className={tab === 'links' ? 'on' : ''} onClick={() => pick('links')}>Deep link &amp; màn hình</button>
+          <button className={tab === 'app' ? 'on' : ''} onClick={() => pick('app')}>Xem dữ liệu</button>
+          <button className={tab === 'state' ? 'on' : ''} onClick={() => pick('state')} title="Lưu và khôi phục đăng nhập / dữ liệu app trong vài giây">Đăng nhập sẵn</button>
+          <button className={tab === 'links' ? 'on' : ''} onClick={() => pick('links')}>Mở thẳng màn hình</button>
         </div>
       </div>
       {tab === 'otp' ? <OtpTab serial={serial} /> : tab === 'app' ? <AppDataTab serial={serial} /> : tab === 'state' ? <AppStateTab serial={serial} /> : <LinksTab serial={serial} />}

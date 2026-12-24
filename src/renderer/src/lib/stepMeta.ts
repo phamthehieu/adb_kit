@@ -121,7 +121,7 @@ export const ADD_META: Record<string, { cat: StepCat; label: string; hint: strin
   visual: { cat: 'check', label: 'So sánh với ảnh chuẩn', hint: 'Báo lỗi nếu giao diện khác ảnh chuẩn' },
   api: { cat: 'check', label: 'Kiểm tra API được gọi', hint: 'Đạt nếu app gọi đúng API (mã trả về, trường JSON, thời gian)' },
   apiAbsent: { cat: 'check', label: 'Kiểm tra KHÔNG gọi API', hint: 'Đạt nếu app không gọi API đó' },
-  httpReq: { cat: 'check', label: 'Bắn API lên Server & kiểm tra', hint: 'Chủ động gửi request HTTP (kèm Token từ máy) và kiểm tra phản hồi' },
+  httpReq: { cat: 'check', label: 'Gửi API lên máy chủ & kiểm tra', hint: 'Gửi một API (kèm đăng nhập của app) rồi kiểm tra kết quả' },
   perfStartup: { cat: 'check', label: 'Thời gian mở app ≤ …', hint: 'Báo lỗi nếu mở app chậm hơn ngưỡng' },
   perfMemory: { cat: 'check', label: 'RAM ≤ …', hint: 'Báo lỗi nếu app dùng quá nhiều RAM' },
   perfCpu: { cat: 'check', label: 'CPU trung bình ≤ …', hint: 'Báo lỗi nếu CPU cao' },
@@ -146,7 +146,7 @@ export const ADD_META: Record<string, { cat: StepCat; label: string; hint: strin
   mockError: { cat: 'mock', label: 'API / lệnh bị lỗi', hint: 'Giả lập mất mạng cho các API khớp' },
   mockStatus: { cat: 'mock', label: 'API trả về mã lỗi (vd. 500)', hint: 'Giả lập server trả lỗi' },
   mockDelay: { cat: 'mock', label: 'API / lệnh chậm', hint: 'Giả lập server trả lời chậm' },
-  mockFile: { cat: 'mock', label: 'Phát lại API đã ghi', hint: 'Dùng bộ phản hồi đã lưu từ tab Mạng / API' },
+  mockFile: { cat: 'mock', label: 'Phát lại API đã ghi', hint: 'Dùng bộ phản hồi đã lưu từ mục Mạng / API' },
   mockClear: { cat: 'mock', label: 'Bỏ mọi giả lập', hint: 'Trả API về bình thường' },
   reloadWebView: { cat: 'mock', label: 'Tải lại giao diện app', hint: 'Để giả lập có tác dụng từ lúc trang khởi động' }
 }

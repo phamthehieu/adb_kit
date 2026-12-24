@@ -3,6 +3,7 @@ import { AppWindow, Bug, Eraser, ExternalLink, Globe, Link, Loader2, Network, Pl
 import type { MiniAppInfo, MiniAppList, OpenTiming, WebPage, WebViewProc } from '@shared/miniapp'
 import { useTarget } from '../lib/target'
 import { NeedApp, TargetName } from './TargetBar'
+import { FixNote } from './FixNote'
 import { ask } from '../lib/dialog'
 
 interface SavedLink {
@@ -258,11 +259,11 @@ export function MiniAppPanel({ serial, onWatchNetwork }: { serial: string; onWat
         <button className="iconbtn" disabled={!pkg} onClick={() => void loadApps()} title="Đọc lại danh sách miniapp">
           {loading ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />}
         </button>
-        <button className="iconbtn" disabled={!pkg} onClick={() => onWatchNetwork()} title="Mở tab Mạng / API để xem API và lệnh bridge của miniapp theo thời gian thực">
+        <button className="iconbtn" disabled={!pkg} onClick={() => onWatchNetwork()} title="Mở mục Mạng / API để xem API và lệnh bridge của miniapp theo thời gian thực">
           <Network size={13} /> Theo dõi API &amp; bridge
         </button>
         <span className="spacer" />
-        {msg && <span className={`mini-msg ${msg.bad ? 'bad' : ''}`}>{msg.text}</span>}
+        {msg && <span className={`mini-msg ${msg.bad ? 'bad' : ''}`}>{msg.bad ? <FixNote text={msg.text} /> : msg.text}</span>}
       </div>
 
       <div className="mini-body">

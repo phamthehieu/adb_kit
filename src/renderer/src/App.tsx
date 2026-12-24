@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AppWindow, BellRing, Bot, Bug, Database, Eye, FileText, FlaskConical, FolderTree, Gauge, Hammer, HelpCircle, MonitorSmartphone, Network, Ruler, ScanEye, ScrollText, ShieldCheck, Smartphone, SquareTerminal, TriangleAlert, Unplug, Wifi, X, Zap } from 'lucide-react'
+import { Bug, FlaskConical, HelpCircle, Smartphone, TriangleAlert, Unplug, Wifi, X, UserRound } from 'lucide-react'
 import type { DeviceDetails, DeviceInfo, InstallFlags, MirrorOptions } from '@shared/types'
 import { TopBar } from './components/TopBar'
 import { UpdateChip } from './components/UpdateBox'
@@ -34,43 +34,24 @@ import { PushPanel } from './components/PushPanel'
 import { QuickPanel } from './components/QuickPanel'
 import { DeskPanel } from './components/DeskPanel'
 import { Launchpad } from './components/Launchpad'
-import { DialogHost, tell } from './lib/dialog'
+import { ask, DialogHost, tell } from './lib/dialog'
 import { withTransition } from './lib/motion'
 import { ToolBar } from './components/ToolBar'
 import { TargetBar } from './components/TargetBar'
-import { onOpenPanel, showTab, type Panel, type Tool } from './lib/tools'
+import { onOpenPanel, openTool, showTab, useTabChanges, type Panel, type Tool } from './lib/tools'
+import { ROLES, useRole } from './lib/role'
+import { RoleDialog } from './components/RoleDialog'
 import { useTarget, watchTarget } from './lib/target'
 import { netStore, startNet, stopNet, useNet } from './lib/net'
 import { useOtp, watchOtp } from './lib/otp'
 import { perfStore, stopPerf } from './lib/perf'
-import { forgetCatalog } from './lib/apps'
+import { appName, forgetCatalog, useAppName } from './lib/apps'
+import { clashingApp } from '@shared/explain'
+import { FIX_EVENT } from './components/FixNote'
 
 const LEFT_PANELS: Panel[] = ['files', 'perm']
 const RIGHT_PANELS: Panel[] = ['quick', 'logcat', 'shell', 'auto', 'net', 'figma', 'mini', 'check', 'help', 'data', 'req', 'stress', 'perf', 'push', 'desk']
-/** "Chế độ đơn giản" (BA, PM, người mới): only tools that read or test, nothing that changes the phone's settings or data. */
-const SIMPLE_PANELS: Panel[] = ['quick', 'auto', 'req', 'check', 'figma', 'perf', 'logcat', 'help']
-const SIMPLE_TOOLS = ['quick', 'manual', 'script', 'suite', 'explore', 'req', 'perf', 'scan', 'conf', 'matrix', 'figma', 'logcat']
 type Status = { text: string; error?: boolean; path?: string } | null
-
-/** Title bar of each tool panel: name, what it is for, and the guide topic behind "Cách dùng". */
-const FRAMES: Partial<Record<Panel, { icon: React.ReactNode; title: string; desc: string; help: string }>> = {
-  quick: { icon: <Zap size={16} />, title: 'Kiểm tra nhanh', desc: 'Tự dùng thử cả app: crash, giao diện, API lỗi, hiệu năng, một báo cáo', help: 'quick' },
-  files: { icon: <FolderTree size={16} />, title: 'Tệp trên điện thoại', desc: 'Duyệt, tải lên, tải về, tạo thư mục, xóa', help: 'files' },
-  logcat: { icon: <ScrollText size={16} />, title: 'Logcat', desc: 'Log thời gian thực, lọc theo app, mức log, từ khóa', help: 'logcat' },
-  shell: { icon: <SquareTerminal size={16} />, title: 'Shell', desc: 'Chạy lệnh adb shell ngay trong app', help: 'shell' },
-  net: { icon: <Network size={16} />, title: 'Mạng / API', desc: 'Xem request của app; giả lập lỗi, 500, mạng chậm', help: 'net' },
-  data: { icon: <Database size={16} />, title: 'Dữ liệu', desc: 'OTP và tài khoản test, dữ liệu app, trạng thái đăng nhập đã lưu, deep link', help: 'appdata' },
-  stress: { icon: <Hammer size={16} />, title: 'Độ bền', desc: 'Giết tiến trình, thiếu RAM, Doze, đổi ngôn ngữ / giờ, đầy bộ nhớ — bắt lỗi chỉ có ở máy người dùng', help: 'stress' },
-  perf: { icon: <Gauge size={16} />, title: 'Hiệu năng', desc: 'RAM, CPU, khung hình và pin của app theo thời gian thực; đánh dấu và lưu ra Excel', help: 'perf' },
-  push: { icon: <BellRing size={16} />, title: 'Thông báo', desc: 'Đăng thông báo thử lên máy và xem app mở đúng màn hình khi chạm — không cần server', help: 'push' },
-  desk: { icon: <MonitorSmartphone size={16} />, title: 'Bảng theo dõi', desc: 'Lúc không test, điện thoại hiện đồng hồ, CPU, RAM, GPU, mạng, nhạc, CI và token AI của máy tính', help: 'desk' },
-  perm: { icon: <ShieldCheck size={16} />, title: 'Quyền của app', desc: 'Bật/tắt quyền, cấp hết, đưa app về như mới cài', help: 'perm' },
-  mini: { icon: <AppWindow size={16} />, title: 'Miniapp', desc: 'Soi WebView, mở DevTools, miniapp đã tải, mở link nhanh', help: 'mini' },
-  auto: { icon: <Bot size={16} />, title: 'Tự động test', desc: 'Ghi thao tác thành kịch bản, chạy lại, xuất báo cáo và KBKT', help: 'auto' },
-  req: { icon: <FileText size={16} />, title: 'Tài liệu yêu cầu', desc: 'Đọc tài liệu BA, sinh testcase, soát màn hình theo tài liệu', help: 'req' },
-  check: { icon: <ScanEye size={16} />, title: 'Soát UI', desc: 'Tự tìm lỗi giao diện; đổi chế độ tối, cỡ chữ, kích thước hiển thị', help: 'check' },
-  figma: { icon: <Ruler size={16} />, title: 'So với Figma', desc: 'Đo kích thước, khoảng cách của màn hình thật so với thiết kế', help: 'figma' }
-}
 
 const DEFAULT_OPTS: MirrorOptions = { maxSize: 1024, bitRate: 4_000_000, maxFps: 30 }
 const loadOpts = (): MirrorOptions => {
@@ -112,7 +93,7 @@ export function App() {
     setScreenOff(next)
     setStatus({
       text: next
-        ? 'Đã tắt màn hình điện thoại — vẫn điều khiển được từ đây. Màn hình sẽ sáng lại khi dừng mirror.'
+        ? 'Đã tắt màn hình điện thoại — vẫn điều khiển được từ đây. Màn hình sẽ sáng lại khi đóng ADB Kit.'
         : 'Đã bật lại màn hình điện thoại'
     })
   }
@@ -143,17 +124,41 @@ export function App() {
     setOptions(o)
   }
 
-  const install = async (path: string, flags: InstallFlags): Promise<void> => {
+  const lastApk = useRef<{ path: string; flags: InstallFlags } | null>(null)
+  /** `replacing`: app to uninstall first, when the new build cannot go over it. */
+  const install = async (path: string, flags: InstallFlags, replacing = ''): Promise<void> => {
     if (!active) return
+    lastApk.current = { path, flags }
     const name = path.split(/[\\/]/).pop() ?? path
     const at = new Date().toLocaleTimeString()
     setHistory((h) => [{ name, ok: null, output: '', at }, ...h].slice(0, 20))
     setStatus({ text: `Đang cài ${name}…` })
-    const r = await window.api.apk.install(active, path, flags)
+    const r = replacing ? await window.api.apk.reinstall(active, path, replacing, flags) : await window.api.apk.install(active, path, flags)
     setHistory((h) => [{ name, ok: r.ok, output: r.output, at }, ...h.slice(1)])
     if (r.ok) forgetCatalog(active)
-    setStatus(r.ok ? { text: `Đã cài APK: ${name}` } : { text: `Cài thất bại: ${name} — ${r.output.split('\n').pop()}`, error: true })
+    setStatus(r.ok ? { text: `Đã cài APK: ${name}` } : { text: `Cài thất bại: ${name} — ${r.output.split('\n').find((l) => /Failure|INSTALL_/.test(l)) ?? r.output.split('\n').pop()}`, error: true })
   }
+
+  // The button next to an install error: try again in the way that works.
+  const fixInstall = async (fix: string, raw: string): Promise<void> => {
+    const last = lastApk.current
+    if (!last) return
+    if (fix === 'install-older') return install(last.path, { ...last.flags, downgrade: true })
+    const pkg = clashingApp(raw)
+    if (fix !== 'install-clean' || !pkg) return
+    const ok = await ask(`Gỡ ${appName(pkg)} rồi cài bản mới?\n\nDữ liệu của app trên điện thoại (đăng nhập, cài đặt) sẽ mất.`, { danger: true, ok: 'Gỡ và cài lại' })
+    if (ok) await install(last.path, last.flags, pkg)
+  }
+  const fixRef = useRef(fixInstall)
+  fixRef.current = fixInstall
+  useEffect(() => {
+    const h = (e: Event): void => {
+      const d = (e as CustomEvent<{ fix: string; raw: string }>).detail
+      void fixRef.current(d.fix, d.raw)
+    }
+    window.addEventListener(FIX_EVENT, h)
+    return () => window.removeEventListener(FIX_EVENT, h)
+  }, [])
 
   // Files dropped on the phone: APKs get installed, anything else goes to /sdcard/Download.
   const onDropFiles = async (paths: string[]): Promise<void> => {
@@ -171,7 +176,7 @@ export function App() {
   const switchWifi = async (): Promise<void> => {
     if (!active) return
     setBusyWifi(true)
-    setStatus({ text: 'Đang chuyển sang kết nối Wi-Fi (adb tcpip 5555)…' })
+    setStatus({ text: 'Đang chuyển sang kết nối Wi-Fi…' })
     const r = await window.api.enableWifi(active)
     setBusyWifi(false)
     setStatus({ text: r.output, error: !r.ok })
@@ -278,13 +283,16 @@ export function App() {
     setBugOpen(true)
   }
   const [tour, setTour] = useState<TourStep[] | null>(null)
+  const name = useAppName()
+  const role = useRole()
+  const [askRole, setAskRole] = useState(role === null)
   // First launch with a phone ready: a short tour of the main screen, once.
   useEffect(() => {
-    if (!ready || localStorage.getItem('tourSeen')) return
+    if (!ready || askRole || localStorage.getItem('tourSeen')) return
     localStorage.setItem('tourSeen', '1')
     const t = setTimeout(() => setTour(TOPICS[0].tour ?? null), 1500)
     return () => clearTimeout(t)
-  }, [ready])
+  }, [ready, askRole])
   // F8 anywhere = report a bug (testers keep one hand on the mouse).
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -300,32 +308,27 @@ export function App() {
   /** Panel changes shift the whole layout: animate them (morph) instead of jumping. */
   const go = (next: Panel | ((cur: Panel) => Panel)): void => withTransition(() => setPanel(next))
   const toggle = (p: Panel) => () => go((cur) => (cur === p ? 'none' : p))
-  const [simple, setSimple] = useState(() => localStorage.getItem('simpleMode') === '1')
-  const toggleSimple = (): void => {
-    const next = !simple
-    localStorage.setItem('simpleMode', next ? '1' : '0')
-    setSimple(next)
-    if (next && panel !== 'none' && !SIMPLE_PANELS.includes(panel)) go('none')
-  }
   useEffect(() => onOpenPanel((p) => go(p)), [])
-  const openTool = (t: Tool): void => {
+  const open = (t: Tool): void => {
     if (t.tab) showTab(t.tab[0], t.tab[1])
     if (t.panel === 'apilab') setApiLabOpen(true)
     else go(t.panel)
   }
+  const showHelp = (topic: string): void => {
+    localStorage.setItem('helpTopic', topic)
+    go('help')
+  }
+  useTabChanges() // the title bar names the tab that is open
   /** Panel with its title bar (what it is, one-line purpose, "Cách dùng", close). */
   const frame = (p: Panel, node: React.ReactNode): React.ReactNode => {
-    const f = FRAMES[p]!
+    const t = openTool(p)!
     return (
       <PanelFrame
         key={p}
-        icon={f.icon}
-        title={f.title}
-        desc={f.desc}
-        onHelp={() => {
-          localStorage.setItem('helpTopic', f.help)
-          go('help')
-        }}
+        icon={t.icon}
+        title={t.name}
+        desc={t.desc}
+        onHelp={() => showHelp(t.help)}
         onClose={() => go('none')}
       >
         {node}
@@ -344,13 +347,8 @@ export function App() {
         extra={
           <>
             <UpdateChip />
-            <button
-              className={`iconbtn ${simple ? 'on' : ''}`}
-              onClick={toggleSimple}
-              aria-pressed={simple}
-              title={simple ? 'Đang ở chế độ đơn giản: chỉ hiện công cụ chỉ đọc và test. Bấm để hiện đủ công cụ.' : 'Chế độ đơn giản: ẩn các công cụ thay đổi dữ liệu / cài đặt máy, hợp cho BA, PM và người mới'}
-            >
-              <Eye size={14} /> <span className="tl">{simple ? 'Đơn giản' : 'Đủ công cụ'}</span>
+            <button className="iconbtn role-btn" onClick={() => setAskRole(true)} title="Công cụ đang xếp theo công việc của bạn. Bấm để đổi.">
+              <UserRound size={14} /> <span className="tl">{ROLES.find((r) => r.id === role)?.name ?? 'Chọn vai trò'}</span>
             </button>
             <button
               className={`iconbtn ${panel === 'help' ? 'on' : ''}`}
@@ -386,7 +384,7 @@ export function App() {
         }
       />
 
-      <ToolBar panel={panel} only={simple ? SIMPLE_TOOLS : undefined} ready={ready} onOpen={openTool}>
+      <ToolBar panel={panel} ready={ready} onOpen={open}>
         {ready && device && <TargetBar serial={device.serial} onOpen={go} />}
       </ToolBar>
 
@@ -436,26 +434,23 @@ export function App() {
             <div className="empty-actions">
               <button
                 className="iconbtn primary"
-                onClick={() => {
-                  localStorage.setItem('helpTopic', 'start')
-                  go('help')
-                }}
+                onClick={() => showHelp('start')}
               >
                 <HelpCircle size={14} /> Xem hướng dẫn kết nối chi tiết
               </button>
               <button
                 className="iconbtn"
                 onClick={() => setApiLabOpen(true)}
-                title="Mở API Studio để kiểm thử API độc lập (từ Tài liệu SRS, Swagger, Postman) ngay cả khi chưa cắm điện thoại"
+                title="Thử API từ tài liệu, Swagger hoặc Postman, không cần điện thoại"
               >
-                <FlaskConical size={14} /> Mở Thử API độc lập (Không cần điện thoại)
+                <FlaskConical size={14} /> Thử API (không cần điện thoại)
               </button>
             </div>
           </div>
         ) : !ready ? (
           <div className="empty">
             <Smartphone size={44} className="big" />
-            <h2>{device.model} đang ở trạng thái “{device.state}”</h2>
+            <h2>{device.state === 'unauthorized' ? 'Điện thoại chưa cho phép máy tính này' : `Đang chờ ${device.model}`}</h2>
             <p>
               {device.state === 'unauthorized'
                 ? 'Mở khóa điện thoại và bấm Cho phép ở hộp thoại “Cho phép gỡ lỗi USB?”.'
@@ -488,13 +483,7 @@ export function App() {
               />
             </ErrorBoundary>
             {panel === 'none' && (
-              <Launchpad
-                only={simple ? SIMPLE_PANELS : undefined}
-                onOpen={(p, prefs) => {
-                  for (const [k, v] of Object.entries(prefs ?? {})) showTab(k, v)
-                  go(p as Panel)
-                }}
-              />
+              <Launchpad onOpen={open} onHelp={() => showHelp('start')} />
             )}
             {RIGHT_PANELS.includes(panel) && <Splitter onStart={startStageDrag} onDrag={dragStage} onEnd={saveStageW} onReset={resetStageW} />}
             {panel === 'logcat' && frame('logcat', <ErrorBoundary key="logcat" name="Panel Logcat" className="panel wide"><LogcatPanel serial={device.serial} /></ErrorBoundary>)}
@@ -560,12 +549,14 @@ export function App() {
         </ErrorBoundary>
       )}
 
+      {askRole && <RoleDialog onClose={() => setAskRole(false)} />}
+
       {crash && (
         <div className="crash-toast" role="alert">
           <TriangleAlert size={18} />
           <div className="ct-body">
             <b>
-              {crash.e.type === 'anr' ? 'App bị treo (ANR)' : 'App vừa bị crash'}: {crash.e.pkg}
+              {crash.e.type === 'anr' ? 'App bị treo (ANR)' : 'App vừa bị crash'}: {name(crash.e.pkg)}
             </b>
             <span title={crash.e.summary}>{crash.e.summary}</span>
             <span className="muted">
@@ -586,7 +577,7 @@ export function App() {
       <div className="footer">
         <span>Chạy hoàn toàn trên máy này — dữ liệu thiết bị không gửi đi đâu.</span>
         <span className="spacer" />
-        <span>Kéo APK vào màn hình để cài · chuột phải = Back · chuột giữa = Home · Ctrl+V để dán</span>
+        <span>Kéo APK vào màn hình để cài · chuột phải = Quay lại · chuột giữa = Màn hình chính · Ctrl+V để dán</span>
         <span>adb {adbInfo?.version ?? '…'} · scrcpy-server 5.0.1</span>
       </div>
     </div>

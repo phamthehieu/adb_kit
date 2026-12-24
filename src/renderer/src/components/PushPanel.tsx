@@ -158,10 +158,10 @@ export function PushPanel({ serial }: { serial: string }) {
             Android không cho công cụ trên máy tính “bắn” tin FCM thẳng vào app (chỉ Google Play Services được gửi). Cách nhanh nhất khi chưa có BE:
           </p>
           <ol>
-            <li>Lấy mã đăng ký (FCM token) của máy: nhờ dev in ra log, rồi xem ở tab <b>Logcat</b>.</li>
+            <li>Lấy mã đăng ký (FCM token) của máy: nhờ dev in ra log, rồi xem ở <b>Điện thoại › Log của máy</b>.</li>
             <li>Vào Firebase Console → Messaging → <b>Send test message</b>, dán token và gửi.</li>
           </ol>
-          <p>Phần ở trên vẫn kiểm tra được phần hay hỏng nhất: <b>chạm vào thông báo</b> thì app mở đúng màn hình, đúng dữ liệu, kể cả khi app đã bị tắt hẳn (hãy dùng tab Độ bền để giết app trước).</p>
+          <p>Phần ở trên vẫn kiểm tra được phần hay hỏng nhất: <b>chạm vào thông báo</b> thì app mở đúng màn hình, đúng dữ liệu, kể cả khi app đã bị tắt hẳn (hãy dùng mục Tình huống khó để giết app trước).</p>
         </details>
       </div>
     </div>

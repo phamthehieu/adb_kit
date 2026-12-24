@@ -90,7 +90,7 @@ export class ChuckerWatcher {
     this.sinceDev = this.sinceHost - this.offset
     mkdirSync(this.dir, { recursive: true })
     this.active = true
-    this.h.onInfo?.('App native có Chucker — đang đọc API từ chucker.db của app')
+    this.h.onInfo?.('Đang đọc API của app')
     await this.flush()
     this.timer = setInterval(() => void this.flush().catch(() => {}), 1000)
     return true

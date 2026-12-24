@@ -8,6 +8,7 @@ import { useTarget } from '../lib/target'
 import { useTab } from '../lib/tools'
 import { TargetName } from './TargetBar'
 import { MatrixSection } from './MatrixSection'
+import { FixNote } from './FixNote'
 
 const KIND: Record<IssueKind, string> = {
   target: 'Vùng bấm nhỏ',
@@ -76,7 +77,7 @@ function AppLocaleRow({ serial, sdk }: { serial: string; sdk: number }) {
         ))}
       </select>
       <button className="iconbtn" disabled={!pkg} onClick={() => void apply()}>Áp dụng</button>
-      {note && <span className={`ck-note ${note.bad ? 'bad' : ''}`}>{note.text}</span>}
+      {note && <span className={`ck-note ${note.bad ? 'bad' : ''}`}>{note.bad ? <FixNote text={note.text} /> : note.text}</span>}
     </div>
   )
 }
@@ -306,7 +307,7 @@ function GpsSection({ serial }: { serial: string }) {
           </>
         )}
       </div>
-      {note && <div className={`ck-note ${note.bad ? 'bad' : ''}`}>{note.text}</div>}
+      {note && <div className={`ck-note ${note.bad ? 'bad' : ''}`}>{note.bad ? <FixNote text={note.text} /> : note.text}</div>}
       <div className="muted dt-note">
         Bản đồ và tìm địa chỉ cần internet (ảnh bản đồ từ OpenStreetMap France / Esri, tìm địa chỉ qua Photon — các dịch vụ này biết khu vực bạn đang xem / từ khóa bạn tìm).
       </div>
@@ -486,7 +487,7 @@ export function CheckPanel({ serial }: { serial: string }) {
               <AppLocaleRow serial={serial} sdk={conf.sdk} />
             </div>
           )}
-          {note && <div className={`ck-note ${note.bad ? 'bad' : ''}`}>{note.text}</div>}
+          {note && <div className={`ck-note ${note.bad ? 'bad' : ''}`}>{note.bad ? <FixNote text={note.text} /> : note.text}</div>}
           {conf && conf.changed.length > 0 && <div className="ck-note muted">Thiết lập gốc đã được ghi nhớ — nhớ bấm Khôi phục khi test xong (vẫn khôi phục được sau khi tắt ADB Kit).</div>}
         </section>
         )}

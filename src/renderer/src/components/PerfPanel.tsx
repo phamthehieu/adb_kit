@@ -4,6 +4,8 @@ import { liveRemarks, type LiveMark, type LiveSample } from '@shared/perflive'
 import { useTarget } from '../lib/target'
 import { clearPerf, markPerf, startPerf, stopPerf, usePerf } from '../lib/perf'
 import { TargetName } from './TargetBar'
+import { FixNote } from './FixNote'
+import { explain } from '@shared/explain'
 import { tell } from '../lib/dialog'
 
 const VIEWS = [
@@ -145,7 +147,7 @@ export function PerfPanel({ serial }: { serial: string }) {
       const p = await window.api.perf.exportCsv(pkg, samples, marks)
       if (p) await tell(`Đã lưu số liệu:\n${p}\n\nMở bằng Excel: mỗi dòng là một giây, cột “ghi chú” có các dấu bạn đã đánh.`, { title: 'Đã lưu' })
     } catch (e) {
-      await tell((e as Error).message, { title: 'Không lưu được' })
+      await tell(explain((e as Error).message).text, { title: 'Không lưu được' })
     }
   }
 
@@ -199,7 +201,7 @@ export function PerfPanel({ serial }: { serial: string }) {
           <span className="muted">{marks.length ? `${marks.length} dấu` : ''}</span>
         </div>
       )}
-      {err && <div className="log-meta bad">{err}</div>}
+      {err && <div className="log-meta bad"><FixNote text={err} /></div>}
       {notRunning && <div className="log-meta">App chưa chạy hoặc đã bị tắt — hãy mở app trên điện thoại, số liệu sẽ tự xuất hiện.</div>}
 
       <div className="panel-body pf-body">

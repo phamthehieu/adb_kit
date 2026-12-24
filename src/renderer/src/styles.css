@@ -112,7 +112,7 @@ button.t-chip:hover { color: var(--fg); background: var(--bg-3); }
 .t-chip.bad { color: var(--warn); border-color: #5a4620; }
 .t-chip button { display: inline-flex; border: 0; background: transparent; color: inherit; cursor: pointer; padding: 2px; border-radius: 4px; }
 .t-chip button:hover { background: var(--bg-3); color: var(--fg); }
-.t-name { display: inline-flex; align-items: center; gap: 6px; height: 28px; color: var(--fg); font-family: var(--mono); font-size: 12px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-name { display: inline-flex; align-items: center; gap: 6px; height: 28px; color: var(--fg); font-size: 13px; font-weight: 600; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t-name svg { color: var(--accent); flex: none; }
 .t-name.none { color: var(--fg-mute); font-family: inherit; font-size: 12.5px; }
 .t-name.none svg { color: var(--fg-mute); }
@@ -1932,3 +1932,27 @@ body.resizing-y, body.resizing-y * { cursor: row-resize !important; user-select:
 .sp-more { border-top: 1px solid var(--line); border-radius: 0; padding: 10px 14px; color: var(--fg-dim); }
 .login-btn { position: relative; }
 .login-menu { position: absolute; left: calc(100% + 8px); top: 0; z-index: 45; width: 250px; padding: 4px; background: var(--bg-1); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 16px 44px rgba(0, 0, 0, .55); }
+
+/* App names: people read the name, the package stays visible for whoever needs it. */
+.pkg-item { font-family: inherit; font-size: 13px; color: var(--fg); display: flex; align-items: baseline; gap: 8px; }
+.pkg-id { font-family: var(--mono); font-size: 11.5px; color: var(--fg-mute); overflow: hidden; text-overflow: ellipsis; }
+
+/* Error + the button that fixes it. */
+.fixnote { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.fixnote .iconbtn { padding: 2px 9px; min-height: 26px; font-size: 12.5px; }
+.status-line .fixnote { flex-wrap: nowrap; }
+.status-line .fixnote > span { overflow: hidden; text-overflow: ellipsis; }
+
+/* "Bạn làm việc gì nhiều nhất?" */
+.role-dlg { display: flex; flex-direction: column; gap: 10px; width: min(520px, 100%); padding: 24px; user-select: none; }
+.role-dlg h2 { margin: 0; font-size: 19px; font-weight: 650; }
+.role-dlg p { margin: 0 0 4px; color: var(--fg-dim); font-size: 13.5px; line-height: 1.5; }
+.role-dlg .role-foot { margin: 4px 0 0; color: var(--fg-mute); font-size: 12.5px; }
+.role-card { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 13px 14px; border-radius: 11px; border: 1px solid var(--line); background: var(--bg-2); color: var(--fg); cursor: pointer; }
+.role-card:hover, .role-card:focus-visible { border-color: #2f6b4b; background: #10251b; outline: none; }
+.role-card.on { border-color: var(--accent); }
+.role-card .l-txt b { font-size: 15px; }
+.apilab-subtab, .apilab-subbar > b, .apilab-subbar .iconbtn { white-space: nowrap; }
+.apilab-subbar { flex-wrap: wrap; }
+.apilab-more { left: auto; right: 0; }
+.status-line:has(.fixnote button) { height: auto; min-height: 32px; overflow: visible; }

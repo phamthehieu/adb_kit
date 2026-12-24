@@ -4,6 +4,7 @@ import { kbktKey, type KbktImport, type KbktLink, type Suite } from '@shared/aut
 import { MANUAL_LABEL, type ManualResult } from '@shared/manual'
 import { loadSuite, saveSuite } from '../lib/suiteStore'
 import { grabRolling } from '../lib/rollingVideo'
+import { FixNote } from './FixNote'
 
 type Filter = 'all' | 'todo' | 'F' | 'P'
 const RESULT_ICON: Record<ManualResult, React.ReactNode> = { P: <Check size={14} />, F: <X size={14} />, PE: <CircleHelp size={14} /> }
@@ -188,7 +189,7 @@ export function ManualTestPanel({ serial }: { serial: string }) {
         <button className="iconbtn primary" onClick={() => void importKbkt()}>
           <FileSpreadsheet size={14} /> Nhập file KBKT…
         </button>
-        {msg && <div className="bad">{msg.text}</div>}
+        {msg && <div className="bad"><FixNote text={msg.text} /></div>}
       </div>
     )
   }
@@ -325,7 +326,7 @@ export function ManualTestPanel({ serial }: { serial: string }) {
 
               {msg && (
                 <div className={`mt-msg ${msg.bad ? 'bad' : 'ok'}`}>
-                  {msg.text}
+                  {msg.bad ? <FixNote text={msg.text} /> : msg.text}
                   {msg.path && (
                     <button className="iconbtn sm-btn" onClick={() => void (msg.path!.endsWith('.html') ? window.api.openPath(msg.path!) : window.api.manual.reveal(msg.path!))}>
                       Mở

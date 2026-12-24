@@ -50,13 +50,13 @@ function kindLabel(c: NetCall): string {
 }
 
 function kindTitle(c: NetCall): string | undefined {
-  if (c.source === 'chucker') return 'Đọc từ Chucker của app native'
+  if (c.source === 'chucker') return 'App gọi trực tiếp'
   if (c.source === 'bridge') {
     return c.kind === 'http'
-      ? 'Miniapp gọi API qua native (WVFetch) — không đi qua mạng của WebView'
+      ? 'Miniapp gọi API nhờ app, không gọi trực tiếp từ trang web'
       : c.method === 'event'
         ? 'Native báo sự kiện cho miniapp'
-        : 'Miniapp gọi hàm native qua bridge (JSAPI)'
+        : 'Miniapp nhờ app làm một việc (JSAPI)'
   }
   return undefined
 }
@@ -130,7 +130,7 @@ export function NetworkPanel({ serial }: { serial: string }) {
   }
   const replayAll = async (): Promise<void> => {
     const rules = replayRules([...calls.values()])
-    if (!rules.length) return setInfo((l) => [...l.slice(-4), 'Chưa có API nào ghi được đầy đủ để phát lại (cần HTTP có phản hồi, không phải app native/Chucker)'])
+    if (!rules.length) return setInfo((l) => [...l.slice(-4), 'Chưa có API nào ghi được đầy đủ để phát lại (chỉ dùng được API gọi từ trang web, miniapp)'])
     if (!(await ask(`Phát lại ${rules.length} API với đúng phản hồi đã ghi?\n\nTừ giờ app nhận các phản hồi này thay vì gọi server (tự hết sau 15 phút, hoặc bấm "Bỏ hết").`, { ok: 'Phát lại' }))) return
     void setMocks([...mocks.filter((m) => !rules.some((r) => r.match === m.match)), ...rules])
   }
@@ -167,7 +167,7 @@ export function NetworkPanel({ serial }: { serial: string }) {
     // Match on the path (or command), not the full URL with query string / host.
     const match = c.kind === 'ipc' ? c.url : c.url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] || c.url
     addToScript({ type: 'api', match, kind: c.kind, method: c.kind === 'http' ? c.method : undefined, status: 0, timeoutMs: 5000 })
-    setInfo((l) => [...l.slice(-4), `Đã thêm bước "Kiểm tra API ${match}" vào kịch bản (tab Tự động test)`])
+    setInfo((l) => [...l.slice(-4), `Đã thêm bước "Kiểm tra API ${match}" vào kịch bản (mục Kịch bản tự động)`])
   }
 
   // Capturing proxy: works for any app, but changes the phone's global proxy while it is on.
@@ -240,7 +240,7 @@ export function NetworkPanel({ serial }: { serial: string }) {
         <select className="input kind-sel" value={kind} onChange={(e) => setKind(e.target.value as Kind)} aria-label="Loại lời gọi">
           <option value="all">Tất cả</option>
           <option value="http">HTTP</option>
-          <option value="ipc">Lệnh (Tauri / bridge miniapp)</option>
+          <option value="ipc">Lệnh trong app (miniapp, Tauri)</option>
         </select>
         <input className="input search" placeholder="Lọc theo URL / lệnh / SQL…" value={query} onChange={(e) => setQuery(e.target.value)} />
         <button className={`iconbtn ${onlyErrors ? 'on' : ''}`} onClick={() => setOnlyErrors(!onlyErrors)} title="Chỉ hiện lỗi">
@@ -253,9 +253,9 @@ export function NetworkPanel({ serial }: { serial: string }) {
         <button
           className="iconbtn"
           onClick={() => setLab({ call: selected?.kind === 'http' ? selected : null, tab: 'compose' })}
-          title="Mở công cụ Bắn thử API / Dán cURL / Chạy bộ test tự động (kế thừa sẵn Token từ máy)"
+          title="Sửa và gửi API lên máy chủ, dùng luôn đăng nhập của app"
         >
-          <Send size={13} /> Bắn API / cURL
+          <Send size={13} /> Thử API
         </button>
       </div>
       <div className="log-tools net-sim-bar">
@@ -291,7 +291,7 @@ export function NetworkPanel({ serial }: { serial: string }) {
                 <option key={k} value={k}>{NET_PROFILES[k].label}</option>
               ))}
             </select>
-            <div className="sim-hint">Áp cho mọi API của app đang theo dõi (WebView, miniapp qua bridge, Tauri). App native chỉ có Chucker thì không áp được — dùng “Ngắt mạng thật”.</div>
+            <div className="sim-hint">Áp cho API gọi từ trang web, miniapp và app Tauri. App viết native thì không giả lập được ở đây, hãy dùng “Ngắt mạng thật”.</div>
           </div>
           <div className="sim-group">
             <div className="opt-cap">Ghi &amp; phát lại</div>
@@ -411,7 +411,7 @@ export function NetworkPanel({ serial }: { serial: string }) {
             <div className="nd-head">
               <b>
                 {selected.kind === 'ipc'
-                  ? selected.source === 'bridge' ? (selected.method === 'event' ? 'Sự kiện native → miniapp' : 'Lệnh bridge miniapp') : 'Lệnh Tauri'
+                  ? selected.source === 'bridge' ? (selected.method === 'event' ? 'App báo cho miniapp' : 'Miniapp nhờ app') : 'Lệnh Tauri'
                   : `${selected.method} ${selected.status ?? ''}`}
               </b>
               {selected.page && <span className="muted">· {selected.page}</span>}
@@ -421,14 +421,14 @@ export function NetworkPanel({ serial }: { serial: string }) {
                   <button
                     className="iconbtn primary"
                     onClick={() => setLab({ call: selected, tab: 'compose' })}
-                    title="Chỉnh sửa URL, Header, Body JSON của lời gọi này (giữ sẵn Token) và bắn thử lên Server"
+                    title="Sửa lời gọi này rồi gửi lên máy chủ, giữ nguyên đăng nhập"
                   >
                     <Send size={12} /> Sửa &amp; Gửi thử
                   </button>
                   <button
                     className="iconbtn"
                     onClick={() => setLab({ call: selected, tab: 'suite' })}
-                    title="Tự động sinh và bắn bộ test API (Thiếu trường bắt buộc, Bỏ token, Sai kiểu dữ liệu, SQLi/XSS) lên Server"
+                    title="Tự gửi nhiều trường hợp: thiếu trường, chưa đăng nhập, sai kiểu dữ liệu, ký tự lạ…"
                   >
                     <Sparkles size={12} /> Test tự động
                   </button>
@@ -438,7 +438,7 @@ export function NetworkPanel({ serial }: { serial: string }) {
                       void navigator.clipboard.writeText(toCurl(requestFromCall(selected)))
                       setInfo((l) => [...l.slice(-4), 'Đã copy lệnh cURL vào clipboard'])
                     }}
-                    title="Copy lệnh cURL của request này để gửi cho Dev Backend"
+                    title="Chép lệnh cURL của lời gọi này để gửi cho dev"
                   >
                     <ClipboardCopy size={12} /> cURL
                   </button>

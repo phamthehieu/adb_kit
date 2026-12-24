@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, ExternalLink, Loader2, Settings2, Ticket } from 'lucide-react'
 import type { BugResult, Severity } from '@shared/bug'
 import type { JiraCheck, JiraConf, JiraIssue, JiraState } from '@shared/jira'
+import { FixNote } from './FixNote'
 
 const EMPTY: JiraConf = { url: '', email: '', project: '', issueType: 'Bug', usePriority: true }
 
@@ -156,7 +157,7 @@ export function JiraBox({ result, title, severity, now, onCreated }: { result: B
             ✓ Kết nối được: {check.user} · dự án “{check.projectName}”
           </div>
         )}
-        {error && <div className="ck-note bad">{error}</div>}
+        {error && <div className="ck-note bad"><FixNote text={error} /></div>}
         <div className="bug-actions">
           <span className="spacer" />
           {ready && <button className="iconbtn" onClick={() => setEditing(false)}>Hủy</button>}
@@ -183,7 +184,7 @@ export function JiraBox({ result, title, severity, now, onCreated }: { result: B
           <Settings2 size={13} />
         </button>
       </div>
-      {error && <div className="ck-note bad">{error}</div>}
+      {error && <div className="ck-note bad"><FixNote text={error} /></div>}
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { freshRisk, type DeviceRun, type RunOptions, type Suite } from '@shared/
 import type { DeviceInfo } from '@shared/types'
 import { autoStore } from '../lib/automation'
 import { ask } from '../lib/dialog'
+import { FixNote } from './FixNote'
 
 /** "Chạy trên nhiều máy": pick connected phones, run the suite on all at once, see progress. */
 export function MultiRunBox({ suite, opts, canRun, busy, onClose }: { suite: Suite; opts: RunOptions; canRun: boolean; busy: boolean; onClose: () => void }) {
@@ -80,7 +81,7 @@ export function MultiRunBox({ suite, opts, canRun, busy, onClose }: { suite: Sui
             {devices.length < 2 && <span className="muted">Cắm thêm điện thoại (hoặc kết nối qua Wi-Fi) để chạy song song.</span>}
           </div>
           <div className="bug-actions">
-            <span className="muted">Máy đang hiển thị dùng mirror; các máy khác dùng lệnh adb input (không cần mở màn hình).</span>
+            <span className="muted">Các máy khác tự chạy, không cần mở màn hình của chúng ở đây.</span>
             <span className="spacer" />
             <button className="iconbtn primary" disabled={!canRun || busy || picked.size === 0} onClick={() => void run()}>
               <Play size={12} /> Chạy trên {picked.size} máy
@@ -137,7 +138,7 @@ export function MultiRunBox({ suite, opts, canRun, busy, onClose }: { suite: Sui
           </tbody>
         </table>
       )}
-      {err && <div className="ck-note bad">{err}</div>}
+      {err && <div className="ck-note bad"><FixNote text={err} /></div>}
       <div className="bug-actions">
         {running && (
           <>

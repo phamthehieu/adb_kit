@@ -1,11 +1,10 @@
 import { Gauge, Network, Pin, PinOff, Smartphone, TriangleAlert, Waypoints, X } from 'lucide-react'
+import { useAppName } from '../lib/apps'
 import { clearFakes, netStore, sayNet, useNet } from '../lib/net'
 import { stopPerf, usePerf } from '../lib/perf'
 import { setPinned, setTarget, useTarget } from '../lib/target'
 import type { Panel } from '../lib/tools'
 import { PackagePicker } from './PackagePicker'
-
-const short = (pkg: string): string => pkg.split('.').slice(-2).join('.')
 
 /**
  * "App đang test", once for the whole of ADB Kit, plus what is going on in the background —
@@ -15,6 +14,9 @@ export function TargetBar({ serial, onOpen }: { serial: string; onOpen: (p: Pane
   const t = useTarget()
   const net = useNet()
   const perf = usePerf()
+  const name = useAppName()
+  /** The end of a package says more than its beginning. */
+  const short = (pkg: string): string => (name(pkg) === pkg ? pkg.split('.').slice(-2).join('.') : name(pkg))
   const fakes = net.mocks.length + (net.profile ? 1 : 0)
   return (
     <div className="target" data-tour="target">
@@ -44,7 +46,7 @@ export function TargetBar({ serial, onOpen }: { serial: string; onOpen: (p: Pane
         </span>
       )}
       {perf.running && (
-        <span className="t-chip" title={`Đang đo hiệu năng của ${perf.pkg}`}>
+        <span className="t-chip" title={`Đang đo hiệu năng của ${name(perf.pkg)}`}>
           <Gauge size={13} /> <button className="t-link" onClick={() => onOpen('perf')}>Đang đo</button>
           <button title="Dừng đo" aria-label="Dừng đo hiệu năng" onClick={stopPerf}>
             <X size={12} />
@@ -52,12 +54,12 @@ export function TargetBar({ serial, onOpen }: { serial: string; onOpen: (p: Pane
         </span>
       )}
       {net.running && (
-        <button className="t-chip live" title={`Đang ghi API của ${net.pkg} — bấm để xem`} onClick={() => onOpen('net')}>
+        <button className="t-chip live" title={`Đang ghi API của ${name(net.pkg)} — bấm để xem`} onClick={() => onOpen('net')}>
           <Network size={13} /> {net.calls.size} API
         </button>
       )}
       {t.other && (
-        <button className="t-chip" title={`${t.other} đang mở trên điện thoại`} onClick={() => setTarget(t.other)}>
+        <button className="t-chip" title={`${name(t.other)} đang mở trên điện thoại`} onClick={() => setTarget(t.other)}>
           Chuyển sang {short(t.other)}
         </button>
       )}
@@ -80,9 +82,10 @@ export function TargetBar({ serial, onOpen }: { serial: string; onOpen: (p: Pane
 
 /** Which app a panel is working on (chosen once, at the top). */
 export function TargetName({ pkg }: { pkg: string }) {
+  const name = useAppName()
   return (
-    <span className={`t-name ${pkg ? '' : 'none'}`} title="Đổi ở ô “App đang test” phía trên">
-      <Smartphone size={13} /> {pkg || 'Chưa có app đang test'}
+    <span className={`t-name ${pkg ? '' : 'none'}`} title={`${pkg ? `${pkg}. ` : ''}Đổi ở ô “App đang test” phía trên`}>
+      <Smartphone size={13} /> {pkg ? name(pkg) : 'Chưa có app đang test'}
     </span>
   )
 }

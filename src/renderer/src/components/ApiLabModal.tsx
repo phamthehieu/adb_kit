@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bookmark,
   Check,
   ClipboardCopy,
   ClipboardPaste,
   Download,
+  Ellipsis,
   FileSpreadsheet,
   FileText,
   FlaskConical,
@@ -24,6 +25,7 @@ import {
   Upload,
   X
 } from 'lucide-react'
+import { explain } from '@shared/explain'
 import { emptyScript, type NetCall, type Script, type Step } from '@shared/automation'
 import { shortApi, type ReqApi, type ReqDoc, type ReqDocInfo } from '@shared/reqdoc'
 import { apiCalls, pathOf, suggestPath, type FieldMap } from '@shared/reqapi'
@@ -199,12 +201,12 @@ export function ApiLabModal({
     }
   })
 
-  // Sidebar state (allows full standalone workflow even when FE is dead)
+  // Sidebar state (works without a phone too)
   const [showSidebar, setShowSidebar] = useState<boolean>(() => !initialCall || loadSaved().length > 0)
   const [sideTab, setSideTab] = useState<'saved' | 'doc' | 'live'>(() => {
     if (initialApi && !initialCall) return 'doc'
     if (initialCall) return 'live'
-    return 'saved'
+    return loadSaved().length || !apiCalls(calls).length ? 'saved' : 'live'
   })
   const [sideSearch, setSideSearch] = useState('')
 
@@ -298,9 +300,9 @@ export function ApiLabModal({
     return { ...target, headers }
   }
 
-  // Direct Backend Login (independent of FE)
+  // Direct Backend Login (without the app)
   const loginDirectToServer = async (): Promise<void> => {
-    if (!authCfg.url.trim()) return flash('Chưa nhập URL của API Đăng nhập')
+    if (!authCfg.url.trim()) return flash('Chưa nhập địa chỉ API đăng nhập')
     saveAuthConfig(authCfg)
     setLoggingIn(true)
     try {
@@ -316,14 +318,14 @@ export function ApiLabModal({
       const resolved = resolveEnvVars(loginReq, envVars, calls)
       const r = await window.api.net.send(resolved)
       if (r.error || r.status === 0) {
-        flash(`Lỗi gọi API Login: ${r.error || 'Không kết nối được tới Server'}`)
+        flash(`Chưa đăng nhập được: ${explain(r.error || 'ECONNREFUSED').text}`)
         return
       }
       const found = autoFindTokenInResponse(r.body, authCfg.tokenPath)
       if (!found) {
         setRes(r)
         flash(
-          `API Login trả về HTTP ${r.status} nhưng chưa tự tìm thấy trường chứa Token. Hãy xem kết quả bên phải và điền tên trường (VD: data.accessToken) vào ô đường dẫn Token.`
+          `Máy chủ trả về HTTP ${r.status} nhưng chưa tìm thấy mã đăng nhập. Xem kết quả bên phải rồi điền tên trường (vd. data.accessToken) vào ô “Trường chứa mã”.`
         )
         return
       }
@@ -334,9 +336,9 @@ export function ApiLabModal({
       saveEnv(nextVars)
       setReq((prev) => ensureBearerTokenHeader(prev))
       setShowAuthBox(false)
-      flash(`Đã đăng nhập trực tiếp Server (HTTP ${r.status}) & lấy Token từ "${found.path}" nạp vào {{token}}!`)
+      flash(`Đã đăng nhập (mã lấy ở trường ${found.path}). Giờ gửi API nào cũng dùng phiên này.`)
     } catch (e) {
-      flash(`Không gọi được API Login: ${(e as Error).message}`)
+      flash(`Chưa đăng nhập được: ${explain((e as Error).message).text}`)
     } finally {
       setLoggingIn(false)
     }
@@ -387,7 +389,7 @@ export function ApiLabModal({
     }
   }
 
-  // Select an API from the SRS Requirement Document (works even when FE is dead!)
+  // Select an API from the SRS Requirement Document (works without the app)
   const selectDocApi = (docApi: ReqApi, preferDocTemplate = false): void => {
     setActiveApi(docApi)
     const fm = currentDoc
@@ -411,7 +413,7 @@ export function ApiLabModal({
         if (hit) {
           setActiveCall(hit)
           setReq(requestFromCall(hit))
-          flash(`Đã nạp "${shortApi(docApi.name)}" từ gói tin thực tế bắt trên máy`)
+          flash(`Đã nạp "${shortApi(docApi.name)}" từ app trên điện thoại`)
           return
         }
       }
@@ -422,7 +424,7 @@ export function ApiLabModal({
     const built = requestFromDocApi(docApi, base, fm)
     setReq(built)
     setReqTab(/^(GET|HEAD)$/i.test(built.method) ? 'query' : 'body')
-    flash(`Đã dựng khung Request & dữ liệu mẫu cho "${shortApi(docApi.name)}" trực tiếp từ Tài liệu SRS (không cần FE)`)
+    flash(`Đã điền sẵn dữ liệu mẫu cho "${shortApi(docApi.name)}" theo tài liệu`)
   }
 
   const createNewBlankApi = (): void => {
@@ -443,9 +445,9 @@ export function ApiLabModal({
   }
 
   const sendNow = async (targetReq = req): Promise<void> => {
-    if (!targetReq.url.trim()) return flash('Chưa nhập URL')
+    if (!targetReq.url.trim()) return flash('Chưa nhập địa chỉ API')
     if (targetReq.url.includes('{{baseUrl}}') && !envVars.baseUrl && !liveVars.baseUrl) {
-      return flash('URL đang dùng {{baseUrl}} — hãy điền địa chỉ Server (VD: https://uat-api.domain.vn) vào ô Base URL ở thanh trên trước!')
+      return flash('Chưa biết máy chủ nào: điền vào ô Máy chủ ở góc trên (vd. https://uat-api.domain.vn), hoặc mở app trên điện thoại để tự nhận.')
     }
     setSending(true)
     setNotice('')
@@ -453,9 +455,9 @@ export function ApiLabModal({
       const resolved = resolveEnvVars(targetReq, envVars, calls)
       const r = await window.api.net.send(resolved)
       setRes(r)
-      if (r.error) flash(`Lỗi: ${r.error}`)
+      if (r.error) flash(explain(r.error).text)
     } catch (e) {
-      flash(`Không gửi được: ${(e as Error).message}`)
+      flash(`Không gửi được: ${explain((e as Error).message).text}`)
     } finally {
       setSending(false)
     }
@@ -471,7 +473,7 @@ export function ApiLabModal({
       useLiveAuth: true,
       expectStatus
     })
-    flash(`Đã thêm bước "Bắn API ${targetReq.method} ${pathOf(targetReq.url)}" vào kịch bản Tự động test`)
+    flash(`Đã thêm bước gửi ${targetReq.method} ${pathOf(targetReq.url)} vào Kịch bản tự động`)
   }
 
   const importPostman = async (): Promise<void> => {
@@ -515,12 +517,33 @@ export function ApiLabModal({
   const syncToken = (): void => {
     const { req: next, updated } = applyLiveAuth(req, calls)
     if (!updated.length) {
-      flash('Chưa thấy Token nào từ điện thoại (FE chưa gọi API?). Bạn có thể bấm "Đăng nhập Server" bên cạnh để lấy Token trực tiếp từ Backend!')
+      flash('Đang dùng đúng phiên đăng nhập mới nhất của app trên điện thoại rồi.')
       return
     }
     setReq(next)
-    flash(`Đã đồng bộ ${updated.join(', ')} mới nhất từ điện thoại`)
+    flash('Đã lấy phiên đăng nhập của app trên điện thoại')
   }
+
+  /** The app's own session when there is one, else the server's login API. */
+  const signIn = (): void => {
+    if (liveVars.token || liveVars.cookie) return syncToken()
+    setShowAuthBox((v) => !v)
+    setShowSwaggerBox(false)
+  }
+  /** What this request would be with the session the app on the phone has now. */
+  const fresh = useMemo(() => applyLiveAuth(req, calls), [req, calls])
+  const expired = (res?.status === 401 || res?.status === 403) && fresh.updated.length > 0
+
+  const [more, setMore] = useState(false)
+  const moreRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!more) return
+    const away = (e: MouseEvent): void => {
+      if (!moreRef.current?.contains(e.target as Node)) setMore(false)
+    }
+    window.addEventListener('mousedown', away)
+    return () => window.removeEventListener('mousedown', away)
+  }, [more])
 
   const copyCurl = async (): Promise<void> => {
     const cmd = toCurl(resolveEnvVars(req, envVars, calls))
@@ -557,7 +580,7 @@ export function ApiLabModal({
     const next = [item, ...saved.filter((s) => !(s.req.method === req.method && s.req.url === req.url))]
     setSaved(next)
     saveList(next)
-    flash(`Đã lưu "${label}" vào sổ tay API`)
+    flash(`Đã lưu "${label}" `)
   }
 
   const deleteSaved = (id: string): void => {
@@ -614,7 +637,7 @@ export function ApiLabModal({
   const runSuite = async (): Promise<void> => {
     if (runningSuite) return
     if (resolvedBaseReq.url.includes('{{baseUrl}}')) {
-      return flash('URL đang chứa {{baseUrl}} chưa có giá trị — hãy nhập Base URL ở thanh trên trước khi chạy bộ test!')
+      return flash('Chưa biết máy chủ nào: điền vào ô Máy chủ ở góc trên trước khi chạy.')
     }
     setRunningSuite(true)
     setRuns(new Map())
@@ -647,7 +670,7 @@ export function ApiLabModal({
 
   const exportKbkt = async (): Promise<void> => {
     const list = probes.map((p) => runs.get(p.id)).filter((x): x is ApiProbeRun => !!x)
-    if (!list.length) return flash('Hãy bấm "Chạy kịch bản" trước khi xuất KBKT')
+    if (!list.length) return flash('Hãy chạy các trường hợp trước khi xuất KBKT')
     localStorage.setItem('reqTpl', tpl)
     localStorage.setItem('apiKbktCode', code)
     localStorage.setItem('reqAuthor', author)
@@ -697,38 +720,34 @@ export function ApiLabModal({
           <button
             className={`iconbtn ${showSidebar ? 'on' : ''}`}
             onClick={() => setShowSidebar((v) => !v)}
-            title="Đóng / mở cột danh sách API (Sổ tay, Tài liệu SRS, Gói tin từ máy)"
+            title="Đóng / mở danh sách API đã lưu, trong tài liệu và vừa bắt từ điện thoại"
           >
             {showSidebar ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
             <span>Danh sách API</span>
           </button>
           <FlaskConical size={16} className="apilab-ico" />
-          <b>API Studio (Bắt theo FE &amp; Độc lập)</b>
+          <b>Thử API</b>
           {activeApi && <span className="mini-tag">{shortApi(activeApi.name)}</span>}
-          {activeCall ? (
-            <span className="mini-tag" title="Đang lấy dữ liệu từ gói tin bắt trên điện thoại">
-              {activeCall.source === 'chucker' ? 'Gói tin Chucker' : 'Gói tin từ máy (FE)'}
-            </span>
-          ) : (
-            <span className="mini-tag muted-tag" title="Chạy độc lập hoàn toàn, không phụ thuộc giao diện FE">
-              Chế độ Độc lập
+          {activeCall && (
+            <span className="mini-tag" title="Đang dùng lại đúng lời gọi mà app trên điện thoại vừa gửi">
+              Lấy từ điện thoại
             </span>
           )}
           <div className="apilab-tabs">
             <button className={`apilab-tab ${tab === 'compose' ? 'on' : ''}`} onClick={() => setTab('compose')}>
-              <Send size={13} /> Soạn &amp; Bắn thử
+              <Send size={13} /> Gửi thử
             </button>
             <button className={`apilab-tab ${tab === 'suite' ? 'on' : ''}`} onClick={() => setTab('suite')}>
-              <Sparkles size={13} /> Bộ test tự động ({probes.length})
+              <Sparkles size={13} /> Tự thử nhiều trường hợp ({probes.length})
               {failCount > 0 && <span className="apilab-badge bad">{failCount} lỗi</span>}
               {failCount === 0 && passCount > 0 && <span className="apilab-badge ok">{passCount} đạt</span>}
             </button>
           </div>
           <span className="spacer" />
           {/* Quick Base URL & Token status right in header */}
-          <label className="field-inline" title="Địa chỉ máy chủ gốc {{baseUrl}} dùng cho các API độc lập / Tài liệu SRS">
+          <label className="field-inline" title="Phần đầu của mọi địa chỉ API, thay vào chỗ {{baseUrl}}. Để trống thì lấy theo app trên điện thoại.">
             <Globe size={13} className="muted" />
-            <span>Base URL:</span>
+            <span>Máy chủ:</span>
             <input
               className="input sm mono"
               style={{ width: 210 }}
@@ -766,62 +785,68 @@ export function ApiLabModal({
             }}
           />
           {tab === 'compose' ? (
-            <button className="iconbtn primary" disabled={sending} onClick={() => void sendNow()} title="Gửi request lên Server (Enter)">
-              {sending ? <Loader2 size={14} className="spin" /> : <Send size={14} />} Gửi thử
+            <button className="iconbtn primary" disabled={sending} onClick={() => void sendNow()} title="Gửi lên máy chủ (Enter)">
+              {sending ? <Loader2 size={14} className="spin" /> : <Send size={14} />} Gửi
             </button>
           ) : (
             <button
               className="iconbtn primary"
               disabled={runningSuite}
               onClick={() => void runSuite()}
-              title="Tự động bắn toàn bộ kịch bản kiểm thử đầu vào & bảo mật"
+              title="Gửi lần lượt các trường hợp: đúng, thiếu trường, sai kiểu, không đăng nhập…"
             >
-              {runningSuite ? <Loader2 size={14} className="spin" /> : <Play size={14} />} Chạy {probes.length} kịch bản
+              {runningSuite ? <Loader2 size={14} className="spin" /> : <Play size={14} />} Chạy {probes.length} trường hợp
             </button>
           )}
           <button
-            className="iconbtn"
-            onClick={syncToken}
-            title="Chế độ 1 (Khi FE sống): Lấy Authorization / Cookie mới nhất vừa bắt được từ điện thoại"
-          >
-            <Smartphone size={13} /> Token từ máy
-          </button>
-          <button
             className={`iconbtn ${showAuthBox ? 'on' : ''}`}
-            onClick={() => {
-              setShowAuthBox((v) => !v)
-              setShowSwaggerBox(false)
-            }}
-            title="Chế độ 2 (Khi FE chết): Gọi thẳng API Login của Backend để tự lấy Token nạp vào {{token}}"
+            onClick={signIn}
+            title={
+              liveVars.token || liveVars.cookie
+                ? 'Dùng phiên đăng nhập mà app trên điện thoại đang có'
+                : 'App trên điện thoại chưa có phiên đăng nhập: gọi thẳng API đăng nhập của máy chủ'
+            }
           >
-            <KeyRound size={13} /> Đăng nhập Server {effectiveToken ? '✓' : ''}
+            <KeyRound size={13} /> Lấy đăng nhập {effectiveToken ? '✓' : ''}
           </button>
-          <button className="iconbtn" onClick={() => void copyCurl()} title="Copy lệnh cURL (đã thay biến) để gửi cho Dev Backend">
-            <ClipboardCopy size={13} /> Copy cURL
-          </button>
-          <button className="iconbtn" onClick={() => void pasteCurl()} title="Dán lệnh cURL từ clipboard vào đây">
-            <ClipboardPaste size={13} /> Dán cURL
-          </button>
-          <button className="iconbtn" onClick={saveCurrent} title="Lưu API này vào sổ tay để dùng lại khi FE chết">
+          <button className="iconbtn" onClick={saveCurrent} title="Lưu API này để lần sau mở lại">
             <Bookmark size={13} /> Lưu
           </button>
-          <button
-            className="iconbtn"
-            onClick={() => addReqToAutoScript(req, res?.status && res.status >= 200 && res.status < 300 ? res.status : 0)}
-            title="Thêm bước 'Bắn API lên Server' với cấu hình này vào tab Tự động test"
-          >
-            <ListPlus size={13} /> + Kịch bản
-          </button>
+          <div className="pop-wrap" ref={moreRef}>
+            <button className="iconbtn" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((v) => !v)}>
+              <Ellipsis size={14} /> Thêm
+            </button>
+            {more && (
+              <div className="tm-menu apilab-more" role="menu" onClick={() => setMore(false)}>
+                {(
+                  [
+                    [<ListPlus size={16} />, 'Thêm vào kịch bản tự động', 'Thành một bước gửi API khi chạy test', () => addReqToAutoScript(req, res?.status && res.status >= 200 && res.status < 300 ? res.status : 0)],
+                    [<ClipboardCopy size={16} />, 'Chép lệnh cURL', 'Để gửi cho dev, đã thay sẵn các biến', () => void copyCurl()],
+                    [<ClipboardPaste size={16} />, 'Dán lệnh cURL', 'Dev gửi lệnh cURL thì dán vào đây', () => void pasteCurl()],
+                    [<ShieldCheck size={16} />, 'Đăng nhập thẳng máy chủ', 'Khi app chưa chạy được hoặc cần tài khoản khác', () => (setShowAuthBox(true), setShowSwaggerBox(false))]
+                  ] as [React.ReactNode, string, string, () => void][]
+                ).map(([icon, title, desc, act]) => (
+                  <button key={title} role="menuitem" className="tm-item" onClick={act}>
+                    <span className="tm-ico">{icon}</span>
+                    <span className="tm-txt">
+                      <b>{title}</b>
+                      <span>{desc}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Direct Server Auth Box (For when FE is dead / Login UI broken) */}
+        {/* Direct Server Auth Box (when the app cannot log in) */}
         {showAuthBox && (
           <div className="apilab-authbox">
             <div className="apilab-authbox-head">
               <ShieldCheck size={15} className="apilab-ico" />
-              <b>Đăng nhập trực tiếp Backend để lấy Token (Không cần qua FE)</b>
+              <b>Đăng nhập thẳng máy chủ</b>
               <span className="muted">
-                Gọi thẳng API Login của Server, tự bóc <code>accessToken</code> / <code>token</code> nạp vào <code>{'{{token}}'}</code>
+                Nhập API đăng nhập và tài khoản; ADB Kit tự lấy mã đăng nhập trong kết quả để dùng cho các API khác
               </span>
               <span className="spacer" />
               <button
@@ -830,11 +855,11 @@ export function ApiLabModal({
                   const next = { ...authCfg, method: req.method, url: req.url, body: req.body }
                   setAuthCfg(next)
                   saveAuthConfig(next)
-                  flash('Đã lấy URL & Body đang mở làm cấu hình API Login')
+                  flash('Đã dùng API đang mở làm API đăng nhập')
                 }}
-                title="Dùng chính request đang mở bên dưới làm API Login"
+                title="API đang mở chính là API đăng nhập"
               >
-                Lấy từ request đang mở
+                Dùng API đang mở
               </button>
               <button className="iconbtn ghost" onClick={() => setShowAuthBox(false)}>
                 <X size={13} />
@@ -854,20 +879,20 @@ export function ApiLabModal({
               </select>
               <input
                 className="input sm grow mono"
-                placeholder="URL API Login: https://... hoặc {{baseUrl}}/api/v1/auth/login"
+                placeholder="Địa chỉ API đăng nhập, vd: {{baseUrl}}/api/v1/auth/login"
                 value={authCfg.url}
                 onChange={(e) => setAuthCfg({ ...authCfg, url: e.target.value })}
               />
               <input
                 className="input sm mono"
                 style={{ width: 210 }}
-                placeholder="Trường token (để trống = tự dò)"
-                title="Đường dẫn trường JSON chứa token (VD: data.accessToken, result.token). Để trống công cụ sẽ tự dò."
+                placeholder="Trường chứa mã (trống = tự tìm)"
+                title="Tên trường chứa mã đăng nhập trong kết quả (vd. data.accessToken). Để trống thì tự tìm."
                 value={authCfg.tokenPath}
                 onChange={(e) => setAuthCfg({ ...authCfg, tokenPath: e.target.value })}
               />
               <button className="iconbtn primary" disabled={loggingIn} onClick={() => void loginDirectToServer()}>
-                {loggingIn ? <Loader2 size={13} className="spin" /> : <KeyRound size={13} />} Gọi Login &amp; Nạp {'{{token}}'}
+                {loggingIn ? <Loader2 size={13} className="spin" /> : <KeyRound size={13} />} Đăng nhập
               </button>
             </div>
             <textarea
@@ -913,6 +938,21 @@ export function ApiLabModal({
           </div>
         )}
 
+        {expired && !sending && (
+          <div className="apilab-notice">
+            <span>Máy chủ báo chưa đăng nhập hoặc phiên đã hết hạn (HTTP {res?.status}).</span>
+            <button
+              className="iconbtn primary"
+              onClick={() => {
+                setReq(fresh.req)
+                void sendNow(fresh.req)
+              }}
+            >
+              <KeyRound size={13} /> Lấy đăng nhập mới từ điện thoại rồi gửi lại
+            </button>
+          </div>
+        )}
+
         {/* Main Workspace: Left Sidebar + Right Active Area */}
         <div className="apilab-body">
           {showSidebar && (
@@ -921,21 +961,21 @@ export function ApiLabModal({
                 <button
                   className={`apilab-side-tab ${sideTab === 'saved' ? 'on' : ''}`}
                   onClick={() => setSideTab('saved')}
-                  title="Các API tự tạo, lưu lại hoặc nhập từ Postman / Swagger"
+                  title="API bạn đã lưu, hoặc nhập từ Postman / Swagger"
                 >
-                  <Bookmark size={12} /> Sổ tay ({saved.length})
+                  <Bookmark size={12} /> Đã lưu ({saved.length})
                 </button>
                 <button
                   className={`apilab-side-tab ${sideTab === 'doc' ? 'on' : ''}`}
                   onClick={() => setSideTab('doc')}
-                  title="Dựng sẵn API & Body mẫu trực tiếp từ Tài liệu SRS (.docx) ngay cả khi FE chết"
+                  title="API mô tả trong tài liệu BA (.docx), điền sẵn dữ liệu mẫu"
                 >
                   <FileText size={12} /> Tài liệu ({currentDoc?.apis.length ?? 0})
                 </button>
                 <button
                   className={`apilab-side-tab ${sideTab === 'live' ? 'on' : ''}`}
                   onClick={() => setSideTab('live')}
-                  title="Các gói tin thực tế vừa bắt được từ điện thoại"
+                  title="API mà app trên điện thoại vừa gọi"
                 >
                   <Smartphone size={12} /> Từ máy ({httpCalls.length})
                 </button>
@@ -950,7 +990,7 @@ export function ApiLabModal({
                   onChange={(e) => setSideSearch(e.target.value)}
                 />
                 {sideTab === 'saved' && (
-                  <button className="iconbtn" onClick={createNewBlankApi} title="Tạo một request API mới độc lập">
+                  <button className="iconbtn" onClick={createNewBlankApi} title="Tạo API mới từ đầu">
                     <Plus size={13} /> Mới
                   </button>
                 )}
@@ -968,7 +1008,7 @@ export function ApiLabModal({
                         setShowSwaggerBox((v) => !v)
                         setShowAuthBox(false)
                       }}
-                      title="Tải trực tiếp danh sách API từ link Swagger / OpenAPI của Backend"
+                      title="Tải trực tiếp danh sách API từ link Swagger / OpenAPI của máy chủ"
                     >
                       <Globe size={12} /> Link Swagger
                     </button>
@@ -979,7 +1019,7 @@ export function ApiLabModal({
                   <div className="apilab-side-list">
                     {filteredSaved.length === 0 && (
                       <div className="muted" style={{ padding: 14, fontSize: 12, lineHeight: 1.5 }}>
-                        Chưa có API nào trong sổ tay. Bấm <b>+ Mới</b>, <b>File Postman / Swagger</b>, <b>Link Swagger</b> hoặc chuyển sang tab <b>Tài liệu</b> để lấy từ file SRS.
+                        Chưa lưu API nào. Chọn một API ở <b>Từ máy</b> rồi bấm <b>Lưu</b>, hoặc nhập cả danh sách từ file Postman / Swagger ở trên.
                       </div>
                     )}
                     {filteredSaved.map((it) => (
@@ -1005,7 +1045,7 @@ export function ApiLabModal({
                             e.stopPropagation()
                             deleteSaved(it.id)
                           }}
-                          title="Xoá khỏi sổ tay"
+                          title="Xóa khỏi danh sách đã lưu"
                         >
                           <Trash2 size={12} />
                         </button>
@@ -1031,7 +1071,7 @@ export function ApiLabModal({
                   <div className="apilab-side-list">
                     {!currentDoc && (
                       <div className="muted" style={{ padding: 14, fontSize: 12, lineHeight: 1.5 }}>
-                        Chưa có tài liệu SRS (.docx) nào được nạp. Hãy mở mục <b>Tài liệu YC</b> để tải file thiết kế BA lên một lần — toàn bộ đặc tả API sẽ hiện ở đây để test độc lập kể cả khi FE chết.
+                        Chưa có tài liệu nào. Vào <b>Kiểm thử › Tài liệu yêu cầu (BA)</b> nhập file .docx một lần, các API trong đó sẽ hiện ở đây.
                       </div>
                     )}
                     {filteredDocApis.map((da) => (
@@ -1039,7 +1079,7 @@ export function ApiLabModal({
                         key={da.id}
                         className={`apilab-side-item ${activeApi?.id === da.id ? 'sel' : ''}`}
                         onClick={() => selectDocApi(da, true)}
-                        title={`${da.name}\nBấm để tự dựng khung Request & dữ liệu mẫu theo bảng đặc tả tài liệu`}
+                        title={`${da.name}\nBấm để mở, dữ liệu mẫu được điền sẵn theo tài liệu`}
                       >
                         <span className={`apilab-mbadge m-${(da.method || 'post').toLowerCase()}`}>{da.method || 'API'}</span>
                         <div className="apilab-side-text">
@@ -1056,7 +1096,7 @@ export function ApiLabModal({
                 <div className="apilab-side-list">
                   {filteredLiveCalls.length === 0 && (
                     <div className="muted" style={{ padding: 14, fontSize: 12, lineHeight: 1.5 }}>
-                      Chưa bắt được gói tin nào từ điện thoại. Nếu FE đang lỗi hoặc chưa có UI, hãy chuyển sang tab <b>Sổ tay</b> hoặc <b>Tài liệu</b> để test độc lập!
+                      App chưa gọi API nào. Dùng app trên điện thoại một chút, lời gọi sẽ tự hiện ở đây (cần app bản debug). Không có app thì dùng <b>Đã lưu</b> hoặc <b>Tài liệu</b>.
                     </div>
                   )}
                   {filteredLiveCalls.map((c) => (
@@ -1074,7 +1114,7 @@ export function ApiLabModal({
                       <div className="apilab-side-text">
                         <div className="apilab-side-name mono">{pathOf(c.url)}</div>
                         <div className="apilab-side-sub muted">
-                          HTTP {c.status ?? '…'} · {c.durationMs ?? '?'} ms {c.source === 'chucker' ? '· Chucker' : ''}
+                          HTTP {c.status ?? '…'} · {c.durationMs ?? '?'} ms 
                         </div>
                       </div>
                     </div>
@@ -1091,10 +1131,10 @@ export function ApiLabModal({
               <div className="apilab-pane">
                 <div className="apilab-subbar">
                   <button className={`apilab-subtab ${reqTab === 'body' ? 'on' : ''}`} onClick={() => setReqTab('body')}>
-                    Body {req.body.trim() ? '•' : ''}
+                    Dữ liệu gửi {req.body.trim() ? '•' : ''}
                   </button>
                   <button className={`apilab-subtab ${reqTab === 'query' ? 'on' : ''}`} onClick={() => setReqTab('query')}>
-                    Query ({queryParams.length})
+                    Tham số ({queryParams.length})
                   </button>
                   <button className={`apilab-subtab ${reqTab === 'headers' ? 'on' : ''}`} onClick={() => setReqTab('headers')}>
                     Headers ({req.headers.filter((h) => h.enabled).length})
@@ -1111,19 +1151,19 @@ export function ApiLabModal({
                     <button
                       className="iconbtn ghost"
                       onClick={() => selectDocApi(activeApi, true)}
-                      title="Tạo lại khung Body JSON mẫu theo đúng bảng đặc tả trong Tài liệu SRS"
+                      title="Điền lại dữ liệu mẫu theo tài liệu"
                     >
-                      <FileText size={12} /> Dựng mẫu từ SRS
+                      <FileText size={12} /> Điền mẫu theo tài liệu
                     </button>
                   )}
                   {reqTab === 'body' && (
                     <button className="iconbtn ghost" onClick={formatBody} title="Làm đẹp JSON">
-                      Format JSON
+                      Căn lại cho dễ đọc
                     </button>
                   )}
                   {reqTab === 'query' && (
                     <button className="iconbtn ghost" onClick={addQueryParam}>
-                      <Plus size={12} /> Thêm param
+                      <Plus size={12} /> Thêm tham số
                     </button>
                   )}
                   {reqTab === 'headers' && (
@@ -1150,7 +1190,7 @@ export function ApiLabModal({
                     className="input mono apilab-textarea"
                     placeholder={
                       /^(GET|HEAD)$/i.test(req.method)
-                        ? 'Request GET/HEAD thường không gửi kèm Body (chuyển sang tab Query để sửa tham số trên URL)'
+                        ? 'API kiểu GET thường không gửi kèm dữ liệu; sửa ở mục Tham số.'
                         : '{\n  "key": "value"\n}'
                     }
                     value={req.body}
@@ -1163,7 +1203,7 @@ export function ApiLabModal({
                   <div className="apilab-kv-list">
                     {queryParams.length === 0 && (
                       <div className="muted" style={{ padding: 14 }}>
-                        URL chưa có tham số query (<code>?key=value</code>). Bấm <b>+ Thêm param</b> để thêm.
+                        Địa chỉ chưa có tham số nào (phần <code>?ten=gia_tri</code>).
                       </div>
                     )}
                     {queryParams.map((p, i) => (
@@ -1191,7 +1231,7 @@ export function ApiLabModal({
                 {reqTab === 'headers' && (
                   <div className="apilab-kv-list">
                     <div className="muted" style={{ padding: '6px 10px', fontSize: 12 }}>
-                      Bỏ tích <code>Authorization</code> / <code>Cookie</code> để test nhanh trường hợp không gửi token (401/403).
+                      Bỏ tích <code>Authorization</code> / <code>Cookie</code> để thử trường hợp chưa đăng nhập.
                     </div>
                     {req.headers.map((h, i) => (
                       <div key={i} className={`apilab-kv-row ${h.enabled ? '' : 'dim'}`}>
@@ -1224,11 +1264,11 @@ export function ApiLabModal({
                 {reqTab === 'env' && (
                   <div className="apilab-kv-list">
                     <div className="muted" style={{ padding: '6px 10px', fontSize: 12, lineHeight: 1.5 }}>
-                      Dùng cú pháp <code>{'{{token}}'}</code>, <code>{'{{baseUrl}}'}</code> hoặc tên biến bất kỳ trong URL, Header, Body. Các biến bạn tự đặt hoặc lấy từ <b>Đăng nhập Server</b> sẽ được ưu tiên hơn biến bắt từ máy.
+                      Dùng cú pháp <code>{'{{token}}'}</code>, <code>{'{{baseUrl}}'}</code> hoặc tên biến bất kỳ ở địa chỉ, header và dữ liệu gửi. Biến bạn tự đặt được dùng trước, sau đó mới tới biến lấy từ app.
                     </div>
                     {Object.entries(liveVars).map(([k, v]) => (
                       <div key={`live:${k}`} className="apilab-kv-row">
-                        <span className="mini-tag">Từ máy (FE)</span>
+                        <span className="mini-tag">Từ app</span>
                         <code className="mono" style={{ minWidth: 110 }}>{`{{${k}}}`}</code>
                         <input className="input sm mono grow" value={v} readOnly />
                       </div>
@@ -1278,7 +1318,7 @@ export function ApiLabModal({
               {/* Right: Response Viewer */}
               <div className="apilab-pane">
                 <div className="apilab-subbar">
-                  <b>Phản hồi từ Server</b>
+                  <b>Máy chủ trả về</b>
                   {res && (
                     <>
                       <span className={`mini-tag ${res.status >= 200 && res.status < 300 ? '' : 'bad'}`}>
@@ -1292,7 +1332,7 @@ export function ApiLabModal({
                   {res && (
                     <>
                       <button className={`apilab-subtab ${resView === 'body' ? 'on' : ''}`} onClick={() => setResView('body')}>
-                        Body
+                        Kết quả
                       </button>
                       <button className={`apilab-subtab ${resView === 'headers' ? 'on' : ''}`} onClick={() => setResView('headers')}>
                         Headers ({res.headers.length})
@@ -1301,14 +1341,14 @@ export function ApiLabModal({
                         <button
                           className={`apilab-subtab ${resView === 'vars' ? 'on' : ''}`}
                           onClick={() => setResView('vars')}
-                          title="Lưu các giá trị trả về (token, orderId, id…) vào biến {{…}} để truyền sang API tiếp theo"
+                          title="Giữ lại một giá trị trong kết quả (mã đơn, id…) để điền vào API sau"
                         >
-                          Trích xuất biến ({resLeaves.length})
+                          Lưu để dùng tiếp ({resLeaves.length})
                         </button>
                       )}
                       {activeCall?.result && (
                         <button className={`apilab-subtab ${resView === 'diff' ? 'on' : ''}`} onClick={() => setResView('diff')}>
-                          So với gốc trên máy
+                          So với app
                         </button>
                       )}
                     </>
@@ -1318,14 +1358,13 @@ export function ApiLabModal({
                 {!res && !sending && (
                   <div className="apilab-empty muted">
                     <div>
-                      Chỉnh sửa tham số bên trái rồi bấm <b>Gửi thử</b> để xem Server trả về gì.
+                      Chọn một API ở cột bên trái rồi bấm <b>Gửi</b> để xem máy chủ trả về gì.
                       <br />
-                      • Nếu <b>FE đang sống</b>: bấm <b>Token từ máy</b> hoặc chọn gói tin ở cột <b>Từ máy</b>.
-                      <br />• Nếu <b>FE đang chết / chưa có UI</b>: nhập <b>Base URL</b> ở góc trên, bấm <b>Đăng nhập Server</b> để lấy Token trực tiếp, và chọn API từ <b>Tài liệu</b> hoặc <b>Sổ tay / Swagger</b>!
+                      Cần đăng nhập thì bấm <b>Lấy đăng nhập</b>: ADB Kit dùng luôn phiên của app trên điện thoại.
                     </div>
                     {activeCall?.result && (
                       <div className="apilab-orig-preview">
-                        <div className="panel-title">Phản hồi gốc bắt từ điện thoại (HTTP {activeCall.status ?? '?'})</div>
+                        <div className="panel-title">App đã nhận (HTTP {activeCall.status ?? '?'})</div>
                         <pre className="mono">{prettyJson(activeCall.result)}</pre>
                       </div>
                     )}
@@ -1334,12 +1373,12 @@ export function ApiLabModal({
 
                 {sending && (
                   <div className="apilab-empty muted">
-                    <Loader2 size={20} className="spin" /> Đang gửi request tới Server…
+                    <Loader2 size={20} className="spin" /> Đang gửi…
                   </div>
                 )}
 
                 {res && !sending && resView === 'body' && (
-                  <pre className="apilab-pre mono">{res.error ? `Lỗi: ${res.error}` : prettyJson(res.body) || '(Phản hồi rỗng)'}</pre>
+                  <pre className="apilab-pre mono">{res.error ? `${explain(res.error).text}\n\n${res.error}` : prettyJson(res.body) || '(Máy chủ không trả về nội dung)'}</pre>
                 )}
 
                 {res && !sending && resView === 'headers' && (
@@ -1349,7 +1388,7 @@ export function ApiLabModal({
                 {res && !sending && resView === 'vars' && (
                   <div className="apilab-kv-list">
                     <div className="muted" style={{ padding: '6px 10px', fontSize: 12 }}>
-                      Bấm <b>Lưu vào biến</b> ở bất kỳ trường nào trong kết quả trả về để dùng cho các API tiếp theo (nối luồng API 1 → API 2 không cần FE):
+                      Bấm Lưu ở giá trị cần dùng cho API sau, rồi gõ tên biến đó vào chỗ cần điền.
                     </div>
                     {resLeaves.map((lf) => (
                       <div key={lf.path} className="apilab-kv-row">
@@ -1374,11 +1413,11 @@ export function ApiLabModal({
                 {res && !sending && resView === 'diff' && activeCall?.result && (
                   <div className="apilab-diff">
                     <div>
-                      <div className="panel-title">Bản gốc trên máy (HTTP {activeCall.status ?? '?'})</div>
+                      <div className="panel-title">App đã nhận (HTTP {activeCall.status ?? '?'})</div>
                       <pre className="apilab-pre mono">{prettyJson(activeCall.result)}</pre>
                     </div>
                     <div>
-                      <div className="panel-title">Bản vừa bắn thử (HTTP {res.status})</div>
+                      <div className="panel-title">Vừa gửi thử (HTTP {res.status})</div>
                       <pre className="apilab-pre mono">{prettyJson(res.body)}</pre>
                     </div>
                   </div>
@@ -1392,7 +1431,7 @@ export function ApiLabModal({
             <div className="apilab-suite-wrap">
               <div className="apilab-suite-bar">
                 <span className="muted">
-                  Tự động sinh <b>{probes.length} kịch bản</b> kiểm thử Backend (Happy case, Bỏ Token, Token sai, Thiếu trường bắt buộc, Truyền rỗng, Sai kiểu dữ liệu, SQLi/XSS).
+                  ADB Kit tự soạn <b>{probes.length} trường hợp</b> từ API đang mở: gửi đúng, chưa đăng nhập, thiếu trường, để trống, sai kiểu, ký tự lạ. Chỉ chạy trên máy chủ test.
                 </span>
                 <span className="spacer" />
                 <span className="muted">Mẫu KBKT:</span>
@@ -1418,7 +1457,7 @@ export function ApiLabModal({
                   className="iconbtn"
                   disabled={!runs.size || exporting}
                   onClick={() => void exportKbkt()}
-                  title="Xuất toàn bộ kịch bản và kết quả Pass/Fail ra file Excel KBKT"
+                  title="Xuất các trường hợp và kết quả ra file Excel KBKT"
                 >
                   {exporting ? <Loader2 size={13} className="spin" /> : <FileSpreadsheet size={13} />} Xuất KBKT ({runs.size})
                 </button>
@@ -1455,7 +1494,7 @@ export function ApiLabModal({
                                 e.stopPropagation()
                                 void runSingleProbe(p)
                               }}
-                              title="Chạy thử riêng kịch bản này"
+                              title="Chỉ chạy trường hợp này"
                             >
                               <Play size={12} />
                             </button>
@@ -1475,7 +1514,7 @@ export function ApiLabModal({
                       <button
                         className="iconbtn"
                         onClick={() => void runSingleProbe(selectedProbe)}
-                        title="Bắn lại kịch bản này"
+                        title="Gửi lại trường hợp này"
                       >
                         <Play size={12} /> Chạy lại
                       </button>
@@ -1488,9 +1527,9 @@ export function ApiLabModal({
                               (selectedProbe.expect === 'ok' ? 200 : selectedProbe.expect === 'auth_err' ? 401 : 400)
                           )
                         }
-                        title="Thêm kịch bản API này thành 1 bước trong tab Tự động test"
+                        title="Thành một bước trong Kịch bản tự động"
                       >
-                        <ListPlus size={12} /> + Kịch bản
+                        <ListPlus size={12} /> Thêm vào kịch bản
                       </button>
                       <button
                         className="iconbtn"
@@ -1499,9 +1538,9 @@ export function ApiLabModal({
                           if (selectedRun) setRes(selectedRun.res)
                           setTab('compose')
                         }}
-                        title="Đưa request của kịch bản này sang tab Soạn & Bắn thử để chỉnh sửa thêm"
+                        title="Sửa trường hợp này rồi gửi riêng"
                       >
-                        <Send size={12} /> Mở bên Soạn &amp; Bắn thử
+                        <Send size={12} /> Sửa rồi gửi riêng
                       </button>
                     </div>
                     <div className="apilab-probe-detail">
@@ -1517,7 +1556,7 @@ export function ApiLabModal({
                         </div>
                       )}
                       <div className="panel-title">
-                        Request gửi đi ({selectedProbe.req.method} {pathOf(selectedProbe.req.url)})
+                        Đã gửi ({selectedProbe.req.method} {pathOf(selectedProbe.req.url)})
                       </div>
                       <pre className="apilab-pre mono" style={{ maxHeight: 180 }}>
                         {selectedProbe.req.body || toCurl(selectedProbe.req)}
@@ -1525,10 +1564,10 @@ export function ApiLabModal({
                       {selectedRun && (
                         <>
                           <div className="panel-title">
-                            Phản hồi từ Server (HTTP {selectedRun.res.status} · {selectedRun.res.durationMs} ms)
+                            Máy chủ trả về (HTTP {selectedRun.res.status} · {selectedRun.res.durationMs} ms)
                           </div>
                           <pre className="apilab-pre mono">
-                            {selectedRun.res.error ? selectedRun.res.error : prettyJson(selectedRun.res.body) || '(Trống)'}
+                            {selectedRun.res.error ? explain(selectedRun.res.error).text : prettyJson(selectedRun.res.body) || '(Trống)'}
                           </pre>
                         </>
                       )}

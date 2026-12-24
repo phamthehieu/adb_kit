@@ -239,7 +239,7 @@ export function FigmaPanel({ serial }: { serial: string }) {
     try {
       return await f()
     } catch (e) {
-      setError((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      setError((e as Error).message)
       return undefined
     } finally {
       setBusy(null)

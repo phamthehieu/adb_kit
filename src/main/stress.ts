@@ -134,7 +134,7 @@ const HANDLERS: Record<string, Handler> = {
         const lines = r.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
         return MARK(false, `Máy không nhận lệnh (mức ${level}): ${lines.slice(0, 4).join(' | ')}`)
       }
-      return MARK(true, `Đã báo mức ${level} cho app. Xem Logcat / tab Hiệu năng: app có giải phóng bộ nhớ và vẫn dùng được không?`)
+      return MARK(true, `Đã báo mức ${level} cho app. Xem Logcat / mục Hiệu năng: app có giải phóng bộ nhớ và vẫn dùng được không?`)
     }
   },
   'kill-all-bg': {

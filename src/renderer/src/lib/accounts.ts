@@ -33,7 +33,7 @@ export async function logIn(serial: string, a: Account): Promise<{ text: string;
     const r = await window.api.login.fill(serial, a.user, a.password)
     return { text: r.message }
   } catch (e) {
-    return { text: (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), error: true }
+    return { text: (e as Error).message, error: true }
   } finally {
     accountStore.set({ busy: false })
     emitAction()

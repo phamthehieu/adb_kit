@@ -188,7 +188,7 @@ export function ApiLive({ doc, api, cap }: { doc: ReqDoc; api: ReqApi; cap: Capt
         <button
           className="iconbtn primary"
           onClick={() => setLabTab('suite')}
-          title="Tự động bắn bộ kịch bản kiểm thử đầu vào (Thiếu trường bắt buộc, Bỏ token, Sai kiểu dữ liệu) theo đặc tả tài liệu này"
+          title="Tự gửi nhiều trường hợp theo tài liệu này: thiếu trường, chưa đăng nhập, sai kiểu dữ liệu…"
         >
           <Sparkles size={12} /> Test API tự động
         </button>
@@ -251,7 +251,7 @@ function FakeBlock({ api, path, cap, scenarios, native }: { api: ReqApi; path: s
         <span className="muted">app nhận phản hồi giả thay vì gọi server, để test nhánh tài liệu mô tả</span>
       </div>
       {!path && <div className="muted rq-hint">Ghép API trên máy ở trên trước (giả lập áp cho đường dẫn đó).</div>}
-      {native && <div className="rq-issue">API này đọc từ Chucker (app native): giả lập phản hồi trên UI chỉ áp cho WebView / miniapp — với app native, hãy bấm <b>Sửa &amp; Gửi thử</b> hoặc <b>Test API tự động</b> ở trên để bắn thử trực tiếp lên Server bằng Token của Chucker.</div>}
+      {native && <div className="rq-issue">App này viết native nên không giả lập được kết quả ngay trong app. Hãy bấm <b>Sửa &amp; Gửi thử</b> hoặc <b>Test API tự động</b> ở trên để gửi thẳng lên Server bằng Token của Chucker.</div>}
       <div className="rq-scen">
         {scenarios.map((s) => (
           <button

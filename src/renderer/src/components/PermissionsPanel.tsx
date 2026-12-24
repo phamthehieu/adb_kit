@@ -3,6 +3,7 @@ import { Eraser, ExternalLink, ListPlus, Loader2, RefreshCw, ShieldCheck, Shield
 import { emptyScript, shortPerm, type FreshMode, type FreshPerms, type PermissionInfo, type Script, type Step } from '@shared/automation'
 import { useTarget } from '../lib/target'
 import { NeedApp, TargetName } from './TargetBar'
+import { FixNote } from './FixNote'
 import { ask } from '../lib/dialog'
 import { permName } from '../lib/permLabels'
 
@@ -82,7 +83,7 @@ export function PermissionsPanel({ serial }: { serial: string }) {
   const addCheck = (p: PermissionInfo): void => {
     if (p.kind === 'special') addToScript({ type: 'appop', pkg, op: p.op!, mode: (p.mode as 'allow') ?? 'allow' })
     else addToScript({ type: 'permCheck', pkg, permission: p.name, expect: p.granted ? 'granted' : 'denied' })
-    setMsg({ text: `Đã thêm bước cho ${shortPerm(p.name)} vào kịch bản (tab Tự động test)` })
+    setMsg({ text: `Đã thêm bước cho ${shortPerm(p.name)} vào kịch bản (mục Kịch bản tự động)` })
   }
 
   const groups = (['runtime', 'special', 'install'] as const).map((k) => ({ k, list: (perms ?? []).filter((p) => p.kind === k) }))
@@ -120,8 +121,8 @@ export function PermissionsPanel({ serial }: { serial: string }) {
           className="iconbtn danger"
           disabled={!pkg || !!busy}
           onClick={async () => {
-            if (await ask(`Thu hồi TẤT CẢ quyền runtime của ${pkg}?\n\nAndroid sẽ tắt app; lần mở sau app sẽ xin quyền lại.`, { danger: true, ok: 'Thu hồi tất cả' }))
-              void act('all', () => window.api.perms.revokeAll(serial, pkg), 'Đã thu hồi tất cả quyền runtime')
+            if (await ask(`Thu hồi TẤT CẢ quyền của ${pkg}?\n\nAndroid sẽ tắt app; lần mở sau app sẽ xin quyền lại.`, { danger: true, ok: 'Thu hồi tất cả' }))
+              void act('all', () => window.api.perms.revokeAll(serial, pkg), 'Đã thu hồi tất cả quyền')
           }}
           title="Đưa app về trạng thái như mới cài (để test luồng xin quyền)"
         >
@@ -131,7 +132,7 @@ export function PermissionsPanel({ serial }: { serial: string }) {
           <ExternalLink size={13} /> Cài đặt app
         </button>
       </div>
-      {msg && <div className={`log-meta ${msg.error ? 'bad' : ''}`}>{msg.text}</div>}
+      {msg && <div className={`log-meta ${msg.error ? 'bad' : ''}`}>{msg.error ? <FixNote text={msg.text} /> : msg.text}</div>}
 
       <div className="panel-body perms">
         {!pkg && <NeedApp serial={serial} why="để xem và bật / tắt quyền" />}

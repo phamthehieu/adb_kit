@@ -1,3 +1,4 @@
+import { safeCall } from '../shared/safecall'
 import type { ChildProcess } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -577,7 +578,7 @@ export class Runner {
       failShot,
       videos,
       webErrors: this.webErrors,
-      calls: [...this.calls.values()].sort((a, b) => a.startedAt - b.startedAt),
+      calls: [...this.calls.values()].sort((a, b) => a.startedAt - b.startedAt).map(safeCall),
       permsUsed,
       visuals: this.visuals,
       appVersion: this.appVersion,
@@ -686,7 +687,7 @@ export class Runner {
    */
   private async checkApi(s: Extract<Step, { type: 'api' }>): Promise<string | undefined> {
     if (!this.web && !this.chucker)
-      throw new StepFailed('chưa theo dõi API — cần chọn "App cần test" và app phải là bản build debug (có WebView hoặc Chucker)')
+      throw new StepFailed('chưa ghi được API: cần chọn "App cần test", và app phải là bản debug')
     const since = this.actionStartedAt - 100
     const want = s.match.trim().toLowerCase()
     const isMatch = (c: NetCall): boolean =>
@@ -733,7 +734,7 @@ export class Runner {
       await this.wait(200)
     }
     if (s.absent) return
-    if (!this.chucker && this.web && !this.web.connected) throw new StepFailed('không kết nối được DevTools của WebView')
+    if (!this.chucker && this.web && !this.web.connected) throw new StepFailed('không đọc được trang web trong app (cần bản debug)')
     throw new StepFailed(lastReason || `không thấy API/lệnh nào chứa "${s.match}" sau ${Math.round(s.timeoutMs / 1000)} giây`)
   }
 
@@ -849,7 +850,7 @@ export class Runner {
         return
       case 'appState': {
         const meta = stateStore().find(step.pkg, step.name)
-        if (!meta) throw new StepFailed(`không có trạng thái tên "${step.name}" cho ${step.pkg} trên máy tính này (tab Dữ liệu › Trạng thái app)`)
+        if (!meta) throw new StepFailed(`không có trạng thái tên "${step.name}" cho ${step.pkg} trên máy tính này (mục Dữ liệu app › Đăng nhập sẵn)`)
         const res = await stateStore()
           .restore(this.serial, meta.id, { launch: step.launch })
           .catch((e: Error) => {
@@ -954,7 +955,7 @@ export class Runner {
         if (step.maxMs && res.durationMs > step.maxMs) {
           throw new StepFailed(`API phản hồi chậm ${res.durationMs} ms (cho phép ≤ ${step.maxMs} ms)`)
         }
-        this.log('info', `Bắn API ✓ ${req.method} ${req.url} → HTTP ${res.status} (${res.durationMs} ms)`)
+        this.log('info', `Gửi API ✓ ${req.method} ${req.url} → HTTP ${res.status} (${res.durationMs} ms)`)
         return
       }
       case 'permCheck': {

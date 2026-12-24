@@ -23,6 +23,7 @@ import { Action, Key, Msg, displayPower, getClipboard, keycode, scroll, sendKey 
 import { autoStore, emitAction, inspectAt, record, useAutoState } from '../lib/automation'
 import { LoginButton } from './LoginButton'
 import { MaskLayer } from './MaskLayer'
+import { FixNote } from './FixNote'
 import { fillOtp, otpStore, useOtp } from '../lib/otp'
 
 const KEY_NAMES: Record<number, string> = {
@@ -184,7 +185,7 @@ export function ScreenView(props: Props) {
       options.codec === 'h265' ? 'h265' : 'h264',
       () =>
         onStatus({
-          text: 'Máy tính này không giải mã được H.265. Hãy chọn lại H.264 trong cài đặt mirror.',
+          text: 'Máy tính này không giải mã được H.265. Hãy chọn lại H.264 trong cài đặt ở góc trên bên phải.',
           error: true
         })
     )
@@ -612,9 +613,9 @@ export function ScreenView(props: Props) {
               <div className="overlay">
                 {mirror.state === 'error' ? (
                   <>
-                    <b>Mirror đã dừng</b>
+                    <b>Màn hình điện thoại đã ngắt</b>
                     <span>{retries.current < 8 ? 'Đang tự kết nối lại… (điện thoại có thể vừa đổi chế độ USB)' : 'Đã thử lại nhiều lần mà chưa được.'}</span>
-                    <pre>{mirror.message}</pre>
+                    {retries.current >= 8 && <FixNote text={mirror.message ?? ''} />}
                     <button className="iconbtn" onClick={() => setRestartKey((k) => k + 1)}>
                       <RefreshCw size={13} /> Thử lại
                     </button>
@@ -622,7 +623,7 @@ export function ScreenView(props: Props) {
                 ) : (
                   <>
                     <Loader2 size={22} className="spin" />
-                    <span>Đang khởi động mirror…</span>
+                    <span>Đang mở màn hình điện thoại…</span>
                   </>
                 )}
               </div>
@@ -668,7 +669,7 @@ export function ScreenView(props: Props) {
           (status.path ? (
             <a onClick={() => window.api.reveal(status.path!)}>{status.text}</a>
           ) : (
-            status.text
+            status.error ? <FixNote text={status.text} /> : status.text
           ))}
       </div>
     </div>

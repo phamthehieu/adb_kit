@@ -1,3 +1,4 @@
+import { safeCall } from '../shared/safecall'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DeviceDetails } from '../shared/types'
@@ -152,6 +153,7 @@ function toHar(r: ReportData): object {
 export function harOf(calls: NetCall[]): object {
   const entries = calls
     .filter((c) => c.kind === 'http')
+    .map(safeCall)
     .map((c) => ({
       startedDateTime: new Date(c.startedAt).toISOString(),
       time: c.durationMs ?? 0,

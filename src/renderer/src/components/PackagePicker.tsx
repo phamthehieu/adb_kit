@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, X } from 'lucide-react'
-import { catalog } from '../lib/apps'
+import { fold } from '@shared/reqdoc'
+import { catalog, useAppName } from '../lib/apps'
 
 interface Props {
   serial: string
@@ -16,7 +17,7 @@ type Item = { pkg: string; group: 'Đang mở' | 'App đã cài' | 'Hệ thống
 const MAX_ITEMS = 300
 
 /**
- * Package combobox styled like the app (the native <datalist> popup is white,
+ * App combobox (names people know, package names for the rest), styled like the app (the native <datalist> popup is white,
  * unstyleable and scrolls badly). Type to filter; ↑/↓/Enter/Esc to navigate.
  */
 export function PackagePicker({ serial, value, onChange, placeholder, className, style }: Props) {
@@ -29,6 +30,7 @@ export function PackagePicker({ serial, value, onChange, placeholder, className,
   const wrapRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const name = useAppName()
 
   const show = (): void => {
     setQuery('')
@@ -62,15 +64,17 @@ export function PackagePicker({ serial, value, onChange, placeholder, className,
   }, [open])
 
   const items = useMemo<Item[]>(() => {
-    const q = query.trim().toLowerCase()
-    const hit = (p: string): boolean => !q || p.toLowerCase().includes(q)
+    const q = fold(query)
+    const hit = (p: string): boolean => !q || p.toLowerCase().includes(q) || fold(name(p)).includes(q)
     const user = new Set(lists.user)
+    /** Apps with a name first, by name; the rest are parts of the system. */
+    const sorted = (l: string[]): string[] => [...l].sort((a, b) => Number(name(a) === a) - Number(name(b) === b) || name(a).localeCompare(name(b), 'vi'))
     const out: Item[] = []
     if (front && hit(front)) out.push({ pkg: front, group: 'Đang mở' })
-    for (const p of lists.user) if (p !== front && hit(p)) out.push({ pkg: p, group: 'App đã cài' })
-    for (const p of lists.all) if (!user.has(p) && p !== front && hit(p)) out.push({ pkg: p, group: 'Hệ thống' })
+    for (const p of sorted(lists.user)) if (p !== front && hit(p)) out.push({ pkg: p, group: 'App đã cài' })
+    for (const p of sorted(lists.all)) if (!user.has(p) && p !== front && hit(p)) out.push({ pkg: p, group: 'Hệ thống' })
     return out.slice(0, MAX_ITEMS)
-  }, [query, lists, front])
+  }, [query, lists, front, name])
 
   useEffect(() => {
     listRef.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest' })
@@ -107,12 +111,12 @@ export function PackagePicker({ serial, value, onChange, placeholder, className,
   const maxH = rect ? Math.min(340, Math.max(120, (up ? rect.top : below) - 12)) : 300
 
   return (
-    <div className={`pkg-picker ${className ?? ''}`} style={style} ref={wrapRef}>
+    <div className={`pkg-picker ${className ?? ''}`} style={style} ref={wrapRef} data-pkg={value} title={value || undefined}>
       <input
         ref={inputRef}
         className="input"
         placeholder={placeholder}
-        value={open ? query : value}
+        value={open ? query : name(value)}
         onFocus={show}
         onClick={(e) => {
           e.stopPropagation()
@@ -162,7 +166,8 @@ export function PackagePicker({ serial, value, onChange, placeholder, className,
                   pick(it.pkg)
                 }}
               >
-                {it.pkg}
+                {name(it.pkg)}
+                {name(it.pkg) !== it.pkg && <span className="pkg-id">{it.pkg}</span>}
               </div>
             </div>
           ))}
