@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Download, Flag, Gauge, Loader2, Play, Square, Trash2 } from 'lucide-react'
 import { liveRemarks, type LiveMark, type LiveSample } from '@shared/perflive'
-import { PackagePicker } from './PackagePicker'
+import { useTarget } from '../lib/target'
+import { clearPerf, markPerf, startPerf, stopPerf, usePerf } from '../lib/perf'
+import { TargetName } from './TargetBar'
 import { tell } from '../lib/dialog'
 
-const MAX_SAMPLES = 7200
 const VIEWS = [
   { id: 60, label: '1 phút gần nhất' },
   { id: 300, label: '5 phút gần nhất' },
@@ -120,65 +121,22 @@ const fmtTime = (ms: number): string => {
  * drop a flag at the moment something looks wrong, and save the numbers to Excel. Read-only.
  */
 export function PerfPanel({ serial }: { serial: string }) {
-  const [pkg, setPkg] = useState(() => localStorage.getItem('perfPkg') ?? localStorage.getItem('netPkg') ?? '')
-  const [running, setRunning] = useState(false)
-  const [samples, setSamples] = useState<LiveSample[]>([])
-  const [marks, setMarks] = useState<LiveMark[]>([])
+  const target = useTarget()
+  const live = usePerf()
+  // A measurement belongs to its app; for another app the panel starts empty.
+  const mine = live.running || (live.pkg === target.pkg && live.serial === serial)
+  const pkg = live.running ? live.pkg : target.pkg
+  const running = live.running
+  const samples = mine ? live.samples : []
+  const marks = mine ? live.marks : []
+  const err = mine ? live.err : null
   const [markText, setMarkText] = useState('')
   const [view, setView] = useState<number>(() => Number(localStorage.getItem('perfView') ?? 60))
-  const [err, setErr] = useState<string | null>(null)
-  const t0 = useRef(0)
-  const alive = useRef(false)
-
-  useEffect(() => {
-    if (pkg) localStorage.setItem('perfPkg', pkg)
-  }, [pkg])
   useEffect(() => localStorage.setItem('perfView', String(view)), [view])
-
-  // Sampling loop: one reading at a time (a reading takes a moment), at most once a second.
-  useEffect(() => {
-    if (!running || !pkg) return
-    alive.current = true
-    let timer: ReturnType<typeof setTimeout>
-    const tick = async (): Promise<void> => {
-      const began = Date.now()
-      try {
-        const s = await window.api.perf.sample(serial, pkg, t0.current)
-        if (!alive.current) return
-        setErr(null)
-        setSamples((all) => (all.length >= MAX_SAMPLES ? [...all.slice(all.length - MAX_SAMPLES + 1), s] : [...all, s]))
-      } catch (e) {
-        if (!alive.current) return
-        setErr(window.api.perf ? (e as Error).message : 'Cửa sổ này đang chạy phần cũ của ADB Kit. Hãy đóng hẳn ADB Kit rồi mở lại.')
-      }
-      if (alive.current) timer = setTimeout(() => void tick(), Math.max(200, 1000 - (Date.now() - began)))
-    }
-    void tick()
-    return () => {
-      alive.current = false
-      clearTimeout(timer)
-    }
-  }, [running, pkg, serial])
-
-  const start = useCallback(async () => {
-    if (!pkg) return
-    if (samples.length === 0) t0.current = Date.now()
-    else t0.current = Date.now() - samples[samples.length - 1].t // continue the same time axis
-    await window.api.perf.reset(serial, pkg).catch(() => {})
-    setRunning(true)
-  }, [pkg, samples, serial])
-
-  const clear = (): void => {
-    setSamples([])
-    setMarks([])
-    setErr(null)
-  }
 
   const now = samples.length ? samples[samples.length - 1].t : 0
   const addMark = (): void => {
-    if (!running) return
-    const text = markText.trim() || `Đánh dấu ${marks.length + 1}`
-    setMarks((m) => [...m, { t: Date.now() - t0.current, text }])
+    markPerf(markText)
     setMarkText('')
   }
 
@@ -201,13 +159,13 @@ export function PerfPanel({ serial }: { serial: string }) {
   return (
     <div className="panel wide pf-panel">
       <div className="log-tools">
-        <PackagePicker serial={serial} value={pkg} onChange={(p) => { if (running) setRunning(false); setPkg(p); clear() }} placeholder="Chọn app cần theo dõi…" style={{ width: 260 }} />
+        <TargetName pkg={pkg} />
         {!running ? (
-          <button className="iconbtn primary" disabled={!pkg} onClick={() => void start()} title={pkg ? 'Bắt đầu đo (chỉ đọc, không thay đổi gì trên máy)' : 'Chọn app trước'}>
+          <button className="iconbtn primary" disabled={!pkg} onClick={() => void startPerf(serial, pkg)} title={pkg ? 'Bắt đầu đo (chỉ đọc, không thay đổi gì trên máy)' : 'Chọn app trước'}>
             <Play size={13} /> {samples.length ? 'Đo tiếp' : 'Bắt đầu đo'}
           </button>
         ) : (
-          <button className="iconbtn danger-outline" onClick={() => setRunning(false)}>
+          <button className="iconbtn danger-outline" onClick={stopPerf}>
             <Square size={13} /> Dừng
           </button>
         )}
@@ -221,7 +179,7 @@ export function PerfPanel({ serial }: { serial: string }) {
         <button className="iconbtn" disabled={!samples.length} onClick={() => void save()} title="Lưu số liệu ra file CSV để mở bằng Excel">
           <Download size={13} /> Lưu CSV
         </button>
-        <button className="iconbtn" disabled={!samples.length || running} onClick={clear} title="Xóa số liệu đã đo">
+        <button className="iconbtn" disabled={!samples.length || running} onClick={clearPerf} title="Xóa số liệu đã đo">
           <Trash2 size={13} /> Xóa
         </button>
       </div>
@@ -250,7 +208,7 @@ export function PerfPanel({ serial }: { serial: string }) {
             <Gauge size={28} />
             <b>Xem app “khỏe” hay “mệt” khi bạn dùng nó</b>
             <ol>
-              <li>Chọn app ở phía trên rồi bấm <b>Bắt đầu đo</b>.</li>
+              <li>Mở app cần đo rồi bấm <b>Bắt đầu đo</b>. Đo vẫn chạy khi bạn sang bảng khác.</li>
               <li>Dùng app trên điện thoại như bình thường. Mỗi giây có một điểm mới trên biểu đồ.</li>
               <li>Khi vừa làm gì đó đáng ngờ, ghi chú và bấm <b>Đánh dấu</b> để dễ tìm lại.</li>
               <li>Bấm <b>Lưu CSV</b> để gửi số liệu cho dev hoặc đính vào báo cáo lỗi.</li>

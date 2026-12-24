@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AppWindow, BellRing, Bot, Bug, Eye, FlaskConical, Gauge, Hammer, MonitorSmartphone, Database, FileText, HelpCircle, ScanEye, TriangleAlert, X, FolderTree, Network, Ruler, ScrollText, ShieldCheck, SquareTerminal, Smartphone, Unplug, Wifi } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { AppWindow, BellRing, Bot, Bug, Database, Eye, FileText, FlaskConical, FolderTree, Gauge, Hammer, HelpCircle, MonitorSmartphone, Network, Ruler, ScanEye, ScrollText, ShieldCheck, Smartphone, SquareTerminal, TriangleAlert, Unplug, Wifi, X } from 'lucide-react'
 import type { DeviceDetails, DeviceInfo, InstallFlags, MirrorOptions } from '@shared/types'
 import { TopBar } from './components/TopBar'
 import { UpdateChip } from './components/UpdateBox'
@@ -13,7 +13,7 @@ import { FigmaPanel } from './components/FigmaPanel'
 import { MiniAppPanel } from './components/MiniAppPanel'
 import { BugDialog, type BugPreset } from './components/BugDialog'
 import { ApiLabModal } from './components/ApiLabModal'
-import { autoStore, recentTrail } from './lib/automation'
+import { autoStore, recentTrail, useAutoState } from './lib/automation'
 import { grabRolling } from './lib/rollingVideo'
 import { describeStep } from '@shared/automation'
 import type { CrashEvent } from '../../preload'
@@ -35,12 +35,20 @@ import { DeskPanel } from './components/DeskPanel'
 import { Launchpad } from './components/Launchpad'
 import { DialogHost, tell } from './lib/dialog'
 import { withTransition } from './lib/motion'
+import { ToolBar } from './components/ToolBar'
+import { TargetBar } from './components/TargetBar'
+import { showTab, type Panel, type Tool } from './lib/tools'
+import { useTarget, watchTarget } from './lib/target'
+import { netStore, startNet, stopNet, useNet } from './lib/net'
+import { useOtp, watchOtp } from './lib/otp'
+import { perfStore, stopPerf } from './lib/perf'
+import { forgetCatalog } from './lib/apps'
 
-type Panel = 'none' | 'files' | 'logcat' | 'shell' | 'install' | 'auto' | 'net' | 'perm' | 'figma' | 'mini' | 'check' | 'help' | 'data' | 'req' | 'stress' | 'perf' | 'push' | 'desk'
 const LEFT_PANELS: Panel[] = ['files', 'perm']
 const RIGHT_PANELS: Panel[] = ['logcat', 'shell', 'auto', 'net', 'figma', 'mini', 'check', 'help', 'data', 'req', 'stress', 'perf', 'push', 'desk']
 /** "Chế độ đơn giản" (BA, PM, người mới): only tools that read or test, nothing that changes the phone's settings or data. */
 const SIMPLE_PANELS: Panel[] = ['auto', 'req', 'check', 'figma', 'perf', 'logcat', 'help']
+const SIMPLE_TOOLS = ['manual', 'script', 'suite', 'explore', 'req', 'perf', 'scan', 'conf', 'matrix', 'figma', 'logcat']
 type Status = { text: string; error?: boolean; path?: string } | null
 
 /** Title bar of each tool panel: name, what it is for, and the guide topic behind "Cách dùng". */
@@ -141,6 +149,7 @@ export function App() {
     setStatus({ text: `Đang cài ${name}…` })
     const r = await window.api.apk.install(active, path, flags)
     setHistory((h) => [{ name, ok: r.ok, output: r.output, at }, ...h.slice(1)])
+    if (r.ok) forgetCatalog(active)
     setStatus(r.ok ? { text: `Đã cài APK: ${name}` } : { text: `Cài thất bại: ${name} — ${r.output.split('\n').pop()}`, error: true })
   }
 
@@ -178,6 +187,32 @@ export function App() {
     localStorage.removeItem('stageW')
     setStageW(null)
   }
+
+  // Background work for the phone on screen: which app is under test, its API calls, new codes.
+  const target = useTarget()
+  const net = useNet()
+  const otp = useOtp()
+  const testing = useAutoState().running
+  useEffect(() => {
+    if (!active || !ready) return
+    return watchTarget(active)
+  }, [active, ready])
+  useEffect(() => {
+    if (!active || !ready || !otp.on) return
+    return watchOtp(active)
+  }, [active, ready, otp.on])
+  const capture = active && ready && target.serial === active && target.pkg && target.debuggable && net.auto ? target.pkg : ''
+  useEffect(() => {
+    if (testing) return // the run records the app's calls itself; ADB Kit takes over again afterwards
+    if (capture && active) void startNet(active, capture)
+    else if (netStore.get().auto) void stopNet()
+  }, [active, capture, testing])
+  // Another phone: a measurement or the proxy of the previous one must not go on unseen.
+  useEffect(() => {
+    if (perfStore.get().running && perfStore.get().serial !== active) stopPerf()
+    const p = netStore.get().proxy
+    if (p && p.serial !== active) void window.api.proxy.stop().then(() => netStore.set({ proxy: null }))
+  }, [active])
 
   const [bugOpen, setBugOpen] = useState(false)
   const [bugPreset, setBugPreset] = useState<BugPreset | undefined>()
@@ -217,12 +252,12 @@ export function App() {
   // "Tạo báo lỗi" on a failed manual test case: open the bug dialog with the evidence captured now.
   useEffect(() => {
     const h = async (ev: Event): Promise<void> => {
-      const d = (ev as CustomEvent<{ title: string; actual: string }>).detail
+      const d = (ev as CustomEvent<{ title: string; actual: string; expected?: string }>).detail
       const serial = activeRef.current
       if (!serial) return
       const [snap, clips] = await Promise.all([window.api.bug.snap(serial).catch(() => null), grabRolling().catch(() => [])])
       if (!snap) return
-      setBugPreset({ snap, clips, trail: recentTrail().map((t) => ({ at: t.at, text: describeStep(t.step) })), title: d.title, actual: d.actual })
+      setBugPreset({ snap, clips, trail: recentTrail().map((t) => ({ at: t.at, text: describeStep(t.step) })), title: d.title, actual: d.actual, expected: d.expected })
       setBugOpen(true)
     }
     window.addEventListener('adbkit:report-bug', h)
@@ -268,45 +303,11 @@ export function App() {
     setSimple(next)
     if (next && panel !== 'none' && !SIMPLE_PANELS.includes(panel)) go('none')
   }
-  // The toolbar always stays on one row. It shows as much as fits: 0 = group captions + names,
-  // 1 = names, 2 = icons (only the open tool keeps its name). Widths are measured, not guessed,
-  // so it adapts to any window size and to simple mode.
-  const barRef = useRef<HTMLDivElement>(null)
-  const [barLv, setBarLv] = useState(0)
-  const barFit = useRef<{ key: boolean; need: number[] }>({ key: simple, need: [] })
-  useLayoutEffect(() => {
-    const el = barRef.current
-    const last = el?.lastElementChild
-    if (!el || !last) return
-    if (barFit.current.key !== simple) {
-      barFit.current = { key: simple, need: [] }
-      if (barLv !== 0) {
-        setBarLv(0)
-        return
-      }
-    }
-    const need = Math.ceil(last.getBoundingClientRect().right - el.getBoundingClientRect().left) + 12
-    barFit.current.need[barLv] = need
-    if (need > el.clientWidth && barLv < 2) setBarLv(barLv + 1)
-  }, [barLv, simple])
-  useEffect(() => {
-    const el = barRef.current
-    if (!el) return
-    const ro = new ResizeObserver(() => {
-      const w = el.clientWidth
-      const n = barFit.current.need
-      // An unmeasured level is tried; the layout effect above steps back up if it does not fit.
-      setBarLv(n[0] === undefined || n[0] <= w ? 0 : n[1] === undefined || n[1] <= w ? 1 : 2)
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  const tool = (p: Panel, icon: React.ReactNode, label: string) =>
-    simple && !SIMPLE_PANELS.includes(p) ? null : (
-    <button className={`iconbtn ${panel === p ? 'on' : ''}`} onClick={toggle(p)} disabled={!ready} data-tour={`tool-${p}`} title={FRAMES[p]?.desc ? `${label} — ${FRAMES[p]!.desc}` : label} aria-pressed={panel === p}>
-      {icon} <span className="tl">{label}</span>
-    </button>
-  )
+  const openTool = (t: Tool): void => {
+    if (t.tab) showTab(t.tab[0], t.tab[1])
+    if (t.panel === 'apilab') setApiLabOpen(true)
+    else go(t.panel)
+  }
   /** Panel with its title bar (what it is, one-line purpose, "Cách dùng", close). */
   const frame = (p: Panel, node: React.ReactNode): React.ReactNode => {
     const f = FRAMES[p]!
@@ -380,41 +381,9 @@ export function App() {
         }
       />
 
-      <div className={`toolbar lv${barLv}`} ref={barRef} role="toolbar" aria-label="Công cụ">
-        <div className="tgroup" role="group" aria-label="Điện thoại">
-          <span className="tg-cap">Điện thoại</span>
-          {tool('files', <FolderTree size={14} />, 'Tệp')}
-          {tool('logcat', <ScrollText size={14} />, 'Logcat')}
-          {tool('shell', <SquareTerminal size={14} />, 'Shell')}
-          {tool('desk', <MonitorSmartphone size={14} />, 'Bảng theo dõi')}
-        </div>
-        {!simple && (
-          <div className="tgroup" role="group" aria-label="Gỡ lỗi">
-            <span className="tg-cap">Gỡ lỗi</span>
-            {tool('net', <Network size={14} />, 'Mạng / API')}
-            {tool('data', <Database size={14} />, 'Dữ liệu')}
-            {tool('perm', <ShieldCheck size={14} />, 'Quyền')}
-            {tool('mini', <AppWindow size={14} />, 'Miniapp')}
-          </div>
-        )}
-        <div className="tgroup" role="group" aria-label="Kiểm thử">
-          <span className="tg-cap">Kiểm thử</span>
-          {tool('auto', <Bot size={14} />, 'Tự động test')}
-          {tool('req', <FileText size={14} />, 'Tài liệu YC')}
-          <button
-            className={`iconbtn ${apiLabOpen ? 'on' : ''}`}
-            onClick={() => setApiLabOpen(true)}
-            title="Kiểm thử API độc lập & theo FE (Soạn request, lấy Token từ Server hoặc từ máy, nạp Swagger / Postman / Tài liệu SRS, chạy bộ test tự động)"
-          >
-            <FlaskConical size={14} /> <span className="tl">Thử API</span>
-          </button>
-          {tool('stress', <Hammer size={14} />, 'Độ bền')}
-          {tool('perf', <Gauge size={14} />, 'Hiệu năng')}
-          {tool('push', <BellRing size={14} />, 'Thông báo')}
-          {tool('check', <ScanEye size={14} />, 'Soát UI')}
-          {tool('figma', <Ruler size={14} />, 'Figma')}
-        </div>
-      </div>
+      <ToolBar panel={panel} only={simple ? SIMPLE_TOOLS : undefined} ready={ready} onOpen={openTool}>
+        {ready && device && <TargetBar serial={device.serial} onOpen={go} />}
+      </ToolBar>
 
       <div className="workspace">
         {panel === 'help' && !ready ? (
@@ -517,7 +486,7 @@ export function App() {
               <Launchpad
                 only={simple ? SIMPLE_PANELS : undefined}
                 onOpen={(p, prefs) => {
-                  for (const [k, v] of Object.entries(prefs ?? {})) localStorage.setItem(k, v)
+                  for (const [k, v] of Object.entries(prefs ?? {})) showTab(k, v)
                   go(p as Panel)
                 }}
               />
@@ -546,10 +515,7 @@ export function App() {
                 <ErrorBoundary key="mini" name="Panel Miniapp" className="panel wide">
                   <MiniAppPanel
                     serial={device.serial}
-                    onWatchNetwork={(pkg) => {
-                      localStorage.setItem('netPkg', pkg)
-                      go('net')
-                    }}
+                    onWatchNetwork={() => go('net')}
                   />
                 </ErrorBoundary>
               )}
@@ -569,7 +535,8 @@ export function App() {
 
       {apiLabOpen && (
         <ApiLabModal
-          calls={[]}
+          calls={[...net.calls.values()]}
+          pkg={target.pkg || undefined}
           onClose={() => setApiLabOpen(false)}
         />
       )}

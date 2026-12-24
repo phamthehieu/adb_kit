@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PackagePicker } from './PackagePicker'
+import { useTarget } from '../lib/target'
 import { ArrowDownToLine, CaseSensitive, Eraser, Pause, Play, Regex } from 'lucide-react'
 
 interface Entry {
@@ -32,7 +33,10 @@ export function LogcatPanel({ serial }: { serial: string }) {
   const [query, setQuery] = useState('')
   const [caseSens, setCaseSens] = useState(false)
   const [useRegex, setUseRegex] = useState(false)
-  const [pkg, setPkg] = useState('')
+  const target = useTarget()
+  /** null = follow the app under test; '' = every app. */
+  const [picked, setPkg] = useState<string | null>(null)
+  const pkg = picked ?? target.pkg
   const [pids, setPids] = useState<number[] | null>(null)
   const [follow, setFollow] = useState(true)
   const [scrollTop, setScrollTop] = useState(0)

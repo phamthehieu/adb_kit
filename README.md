@@ -51,7 +51,6 @@ npm run dist:mac          # ra dist/ADB Kit-<version>-arm64.dmg và -x64.dmg (+ 
   - Kéo thả file APK vào màn hình điện thoại để cài; file khác sẽ được copy vào `/sdcard/Download`.
   - **Xoay:** chuyển dọc ⇄ ngang, tự tắt auto-rotate (nếu không, cảm biến sẽ xoay ngược lại ngay). App báo rõ khi màn hình hiện tại bị khóa chiều (ví dụ màn hình chính của Samsung). Khung hiển thị tự co giãn theo chiều xoay.
   - **Tắt màn hình máy (nút gạch chéo màn hình):** màn hình thật tắt nhưng vẫn mirror và điều khiển được từ PC. Cài đặt này được ghi nhớ, tự áp dụng lại sau khi bấm nút nguồn hoặc xoay, và màn hình tự sáng lại khi dừng mirror. Lưu ý: khi cắm USB thì máy được giữ thức; khi dùng qua Wi-Fi, máy vẫn có thể ngủ theo thời gian tắt màn hình đã cài trên máy.
-- **Bố cục:** Files, Quyền và Install mở bên trái điện thoại; Logcat, Shell, Mạng/API và Tự động test mở bên phải.
 - **Mạng / API** (app WebView bản build debug):
   - Theo dõi trực tiếp request HTTP (fetch/XHR…): status, thời gian, nội dung gửi/nhận.
   - Với **app Tauri**: hiện cả các **lệnh JS → Rust** (`plugin:sql|select` kèm câu SQL, lệnh riêng của app…) và giải mã request của plugin HTTP chạy bên Rust. Để làm được, ADB Kit chèn một đoạn móc trong bộ nhớ vào `window.ipc`; đoạn này mất khi app khởi động lại.
@@ -91,6 +90,15 @@ npm run dist:mac          # ra dist/ADB Kit-<version>-arm64.dmg và -x64.dmg (+ 
 - **Files:** cây thư mục, upload/download, tạo thư mục, xóa, kéo file từ PC thả vào để upload.
 - **Shell:** terminal tương tác (xterm.js + `adb shell -tt`).
 - **Install APK:** các tùy chọn `-r`, `-d`, `-g`, `-t`, có lịch sử các lần cài.
+
+## Bớt thao tác: app đang test, chạy nền, thanh công cụ theo nhóm
+
+- **App đang test** (góc phải thanh công cụ): tự nhận theo app người dùng cài đang mở trên điện thoại, mọi công cụ dùng chung. Ghé app khác dưới 10 giây không làm đổi app; nút ghim giữ nguyên một app. Mỗi điện thoại nhớ app riêng.
+- **API ghi ở nền:** app bản debug được theo dõi ngay cả khi chưa mở Mạng / API (tối đa 1.500 lời gọi hoặc 24 triệu ký tự nội dung, cũ nhất bị bỏ trước), nên báo lỗi F8 và Thử API có sẵn dữ liệu. Kịch bản tự động tạm mượn kết nối này rồi trả lại khi chạy xong.
+- **OTP ở nền:** mã mới hiện ngay dưới màn hình điện thoại kèm nút **Điền**. Tắt bằng "Tự nhận mã" trong Dữ liệu app › OTP và tài khoản test.
+- **Đo hiệu năng** vẫn chạy khi chuyển sang bảng khác. Mọi việc đang chạy ngầm (ghi API, đo, giả lập, proxy) đều hiện thành chip cạnh ô App đang test và tắt được tại đó.
+- **Thanh công cụ** gồm 5 nhóm luôn có chữ (Kiểm thử, Giao diện, API & mạng, Dữ liệu app, Điện thoại); mỗi công cụ trong menu có một dòng mô tả.
+- Lệnh `adb shell` ngắn đi thẳng qua adb server thay vì mở một tiến trình adb cho mỗi lần đọc.
 
 ## Đợt 2: so sánh ảnh, giả lập lỗi, báo lỗi, chạy từ dòng lệnh
 
@@ -411,6 +419,9 @@ Sau khi tạo báo cáo lỗi (F8), bấm **Tạo ticket Jira**: ADB Kit tạo t
 | `src/renderer/src/components/PanelFrame.tsx` | thanh tiêu đề chung của mọi panel (tên, mô tả, Cách dùng, đóng) |
 | `src/renderer/src/lib/dialog.tsx`, `lib/a11y.ts` | hộp thoại xác nhận trong app (`ask` / `tell`); tự đặt `aria-label` cho nút chỉ có biểu tượng |
 | `src/preload/index.ts` | API `window.api` cho renderer |
+| `src/shared/target.ts`, `src/renderer/src/lib/target.ts`, `components/TargetBar.tsx` | app đang test dùng chung: quy tắc theo dõi, trạng thái, thanh hiển thị |
+| `src/renderer/src/lib/tools.tsx`, `components/ToolBar.tsx` | danh sách nhóm công cụ và thanh công cụ |
+| `src/renderer/src/lib/net.ts`, `otp.ts`, `perf.ts` | việc chạy nền dùng chung giữa các bảng: ghi API, chờ OTP, đo hiệu năng |
 | `src/renderer/src/lib/control.ts` | đóng gói nhị phân các lệnh điều khiển của scrcpy |
 | `src/renderer/src/lib/player.ts` | giải mã H.264 và vẽ lên canvas |
 | `src/renderer/src/components/` | TopBar, ScreenView, Logcat, Files, Shell, Install |

@@ -13,7 +13,8 @@ import {
   Square,
   Video,
   Volume1,
-  Volume2
+  Volume2,
+  X
 } from 'lucide-react'
 import type { MirrorOptions, MirrorStatus } from '@shared/types'
 import { AudioPlayer } from '../lib/audio'
@@ -21,6 +22,7 @@ import { H264Player } from '../lib/player'
 import { Action, Key, Msg, displayPower, getClipboard, keycode, scroll, sendKey as rawSendKey, setClipboard, simple, text, touch } from '../lib/control'
 import { autoStore, emitAction, inspectAt, record, useAutoState } from '../lib/automation'
 import { MaskLayer } from './MaskLayer'
+import { fillOtp, otpStore, useOtp } from '../lib/otp'
 
 const KEY_NAMES: Record<number, string> = {
   [Key.HOME]: 'Home',
@@ -129,6 +131,7 @@ export function ScreenView(props: Props) {
   const [zoom, setZoom] = useState(1) // 1 = fit the window; Ctrl+wheel or the buttons change it
   const [rotating, setRotating] = useState(false)
   const auto = useAutoState()
+  const otp = useOtp().offer
   /** Manual input is locked while a test drives the device (unless the tester allowed it). */
   const locked = auto.running && !auto.unlocked
 
@@ -641,6 +644,18 @@ export function ScreenView(props: Props) {
         </div>
       </div>
 
+      {otp && (
+        <div className="otp-offer" role="status">
+          <span className="muted">Mã từ {otp.title || otp.pkg}</span>
+          <b className="mono">{otp.code}</b>
+          <button className="iconbtn primary" disabled={locked} title="Chạm vào ô nhập mã trên điện thoại trước" onClick={() => void fillOtp(serial, otp)}>
+            Điền
+          </button>
+          <button className="iconbtn ghost" title="Bỏ qua" aria-label="Bỏ qua mã" onClick={() => otpStore.set({ offer: null })}>
+            <X size={13} />
+          </button>
+        </div>
+      )}
       <div className="navbar">
         <button className="iconbtn ghost" title="Quay lại (chuột phải)" disabled={locked} onClick={() => sendKey(Key.BACK)}><ChevronLeft size={16} /></button>
         <button className="iconbtn ghost" title="Màn hình chính (chuột giữa)" disabled={locked} onClick={() => sendKey(Key.HOME)}><Circle size={13} /></button>

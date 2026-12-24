@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import type { HelpPanel, Target, TourStep } from '../lib/help'
+import { showTab } from '../lib/tools'
 
 function find(t: Target | undefined): HTMLElement | null {
   if (!t) return null
@@ -36,6 +37,7 @@ export function Tour({ steps, onPanel, onClose }: { steps: TourStep[]; onPanel: 
   // Open the step's panel, then wait (≤ 1.5 s) for its element to appear; follow it every frame
   // (panels open, layouts settle, the window can be resized while the tour is shown).
   useEffect(() => {
+    if (step.tab) showTab(step.tab[0], step.tab[1])
     if (step.panel) onPanel(step.panel)
     setSearching(true)
     setBox(null)

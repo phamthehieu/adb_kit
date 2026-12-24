@@ -1,16 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, X } from 'lucide-react'
-
-// Package lists are cached per device for the session (pm list is ~0.5 s).
-const cache = new Map<string, Promise<{ all: string[]; user: string[] }>>()
-function catalog(serial: string): Promise<{ all: string[]; user: string[] }> {
-  let p = cache.get(serial)
-  if (!p) {
-    p = window.api.apps.catalog(serial).catch(() => ({ all: [], user: [] }))
-    cache.set(serial, p)
-  }
-  return p
-}
+import { catalog } from '../lib/apps'
 
 interface Props {
   serial: string

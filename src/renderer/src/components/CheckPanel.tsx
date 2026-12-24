@@ -4,7 +4,9 @@ import type { ConfKey, DevConfig, IssueKind, UiIssue } from '@shared/devconf'
 import { autoStore } from '../lib/automation'
 import { lintUi } from '@shared/uiLint'
 import { MapPicker, type LatLng } from './MapPicker'
-import { PackagePicker } from './PackagePicker'
+import { useTarget } from '../lib/target'
+import { useTab } from '../lib/tools'
+import { TargetName } from './TargetBar'
 import { MatrixSection } from './MatrixSection'
 
 const KIND: Record<IssueKind, string> = {
@@ -53,7 +55,7 @@ const LOCALES: [string, string][] = [
 
 /** Per-app language (Android 13+), incl. pseudo-locales that stretch text / mirror layout. */
 function AppLocaleRow({ serial, sdk }: { serial: string; sdk: number }) {
-  const [pkg, setPkg] = useState(() => localStorage.getItem('dataPkg') ?? localStorage.getItem('netPkg') ?? '')
+  const { pkg } = useTarget()
   const [loc, setLoc] = useState('')
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
   const apply = async (): Promise<void> => {
@@ -67,7 +69,7 @@ function AppLocaleRow({ serial, sdk }: { serial: string; sdk: number }) {
   if (sdk && sdk < 33) return <div className="muted ck-hint">Cần Android 13+ (máy đang là API {sdk}). Máy cũ: dùng "Bố cục phải-sang-trái" và đổi ngôn ngữ cả máy trong Cài đặt.</div>
   return (
     <div className="ck-line">
-      <PackagePicker serial={serial} value={pkg} onChange={setPkg} placeholder="App…" style={{ width: 220 }} />
+      <TargetName pkg={pkg} />
       <select className="input" value={loc} onChange={(e) => setLoc(e.target.value)}>
         {LOCALES.map(([v, l]) => (
           <option key={v} value={v}>{l}</option>
@@ -329,13 +331,9 @@ export function CheckPanel({ serial }: { serial: string }) {
   const [scanning, setScanning] = useState(false)
   const [scanInfo, setScanInfo] = useState('')
   const [sel, setSel] = useState<number | null>(null)
-  const [tab, setTab] = useState<'scan' | 'conf' | 'gps' | 'matrix'>(() => {
-    const t = localStorage.getItem('checkTab')
-    return t === 'conf' || t === 'gps' || t === 'matrix' ? t : 'scan'
-  })
+  const [tab, setTab] = useTab<'scan' | 'conf' | 'gps' | 'matrix'>('checkTab', ['scan', 'conf', 'gps', 'matrix'])
   const pickTab = (t: 'scan' | 'conf' | 'gps' | 'matrix'): void => {
     setTab(t)
-    localStorage.setItem('checkTab', t)
     autoStore.set({ highlight: null })
   }
   const [filter, setFilter] = useState<IssueKind | 'all'>('all')

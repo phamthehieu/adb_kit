@@ -14,6 +14,8 @@ export interface TourStep {
   target?: Target
   /** Open this panel first (the element lives inside it). */
   panel?: HelpPanel
+  /** …and show this tab of it (localStorage key, value). */
+  tab?: [string, string]
   title: string
   body: string
 }
@@ -40,7 +42,7 @@ export interface HelpTopic {
 
 export const GROUPS: HelpTopic['group'][] = ['Cơ bản', 'Kiểm thử', 'Super app & giao diện', 'Báo lỗi']
 
-const tool = (id: string): string => `[data-tour="tool-${id}"]`
+const tool = (id: string): string => `[data-tour~="tool-${id}"]`
 
 export const TOPICS: HelpTopic[] = [
   /* ================================================================ Cơ bản */
@@ -61,7 +63,8 @@ export const TOPICS: HelpTopic[] = [
       ['Tên máy (thanh trên cùng)', 'Bấm để chuyển giữa nhiều máy đang cắm. Biểu tượng cáp = USB, sóng = Wi-Fi. Chữ vàng "unauthorized" = chưa bấm Cho phép trên điện thoại.'],
       ['+', 'Kết nối máy qua Wi-Fi (nhập ip:cổng) hoặc ghép đôi Gỡ lỗi không dây (Android 11+).'],
       ['⚙ (góc phải)', 'Chất lượng mirror. Mặc định "Cân bằng" (1024 / 4 Mbps / 30 fps). Máy tính yếu hoặc mạng Wi-Fi chậm → chọn "Nhẹ máy nhất"; cần hình thật mượt → "Mượt và nét".'],
-      ['Thanh công cụ', 'Mỗi nút mở một bảng bên cạnh màn hình điện thoại; bấm lại để đóng. Công cụ xếp theo nhóm: Điện thoại (Tệp, Logcat, Shell), Gỡ lỗi (Mạng/API, Dữ liệu, Quyền, Miniapp), Kiểm thử (Tự động test, Tài liệu YC, Độ bền, Hiệu năng, Thông báo, Soát UI, Figma). Nút “Đủ công cụ / Đơn giản” ở góc trên phải chuyển sang chế độ đơn giản: chỉ giữ công cụ chỉ đọc và test (Tự động test, Tài liệu YC, Hiệu năng, Soát UI, Figma, Logcat), hợp cho BA, PM, người mới. Khi cửa sổ hẹp, chỉ công cụ đang mở hiện tên — rê chuột vào biểu tượng để xem tên các nút còn lại. Kéo thanh dọc giữa điện thoại và bảng để đổi độ rộng, bấm đúp để về mặc định.'],
+      ['Thanh công cụ', 'Năm nhóm: Kiểm thử, Giao diện, API & mạng, Dữ liệu app, Điện thoại. Bấm một nhóm để thấy các công cụ bên trong (mỗi dòng có một câu mô tả); bấm một dòng để mở bảng bên cạnh màn hình điện thoại. Nút “Đủ công cụ / Đơn giản” ở góc trên phải ẩn bớt công cụ cho người mới.'],
+      ['App đang test (góc phải thanh công cụ)', 'Mở app cần test trên điện thoại là ADB Kit tự nhận; mọi công cụ dùng chung ô này, không phải chọn lại ở từng bảng. Muốn giữ nguyên một app dù mở app khác: bấm hình ghim. Lướt qua app khác vài giây (đọc tin nhắn…) không làm đổi app; ở lại 10 giây thì mới đổi, hoặc bấm “Chuyển sang …” để đổi ngay.'],
       ['Màn hình "Bạn muốn làm gì?"', 'Khi chưa mở bảng nào, bên phải điện thoại hiện danh sách việc hay làm (test tự động, test tay theo KBKT, đăng nhập sẵn, điền OTP, soát giao diện, xem API, xem log…). Bấm một thẻ để mở đúng công cụ ở đúng tab.'],
       ['Thanh tiêu đề của bảng', 'Mỗi bảng có tên và một dòng mô tả. "Cách dùng" mở đúng mục hướng dẫn của bảng đó; dấu × đóng bảng.'],
       ['Hộp thoại xác nhận', 'Việc xóa hoặc đổi dữ liệu luôn hỏi lại. Nút an toàn (Hủy) được chọn sẵn khi hành động không hoàn tác được; Esc = hủy.'],
@@ -80,7 +83,8 @@ export const TOPICS: HelpTopic[] = [
       { target: '.screen-box .side', title: 'Nút bên trái', body: 'Cài APK, chụp màn hình (lưu vào Pictures › ADB Kit), kéo thanh thông báo xuống.' },
       { target: '.screen-box .side:last-child', title: 'Nút bên phải', body: 'Nút nguồn, tăng / giảm âm lượng, xoay màn hình, và tắt màn hình điện thoại (vẫn điều khiển được từ đây — tiết kiệm pin, đỡ nóng máy).' },
       { target: '.navbar', title: 'Back · Home · Đa nhiệm', body: 'Ba nút điều hướng của Android.' },
-      { target: '.toolbar', title: 'Các công cụ', body: 'Mỗi nút mở một bảng bên cạnh màn hình điện thoại. Bấm lại để đóng. Kéo thanh dọc giữa hai bên để đổi độ rộng.' },
+      { target: '.toolbar', title: 'Các công cụ', body: 'Năm nhóm công cụ. Bấm một nhóm rồi chọn việc cần làm; bảng mở bên cạnh màn hình điện thoại. Kéo thanh dọc giữa hai bên để đổi độ rộng.' },
+      { target: '.target', title: 'App đang test', body: 'Mở app trên điện thoại là tự nhận. Mọi công cụ dùng chung app này; bấm hình ghim để giữ nguyên.' },
       { target: '[data-tour="bug"]', title: 'Báo lỗi (F8)', body: 'Gặp lỗi lúc đang test tay: bấm đây hoặc F8 — ảnh, video vừa rồi, log, API được lưu ngay.' },
       { target: tool('help'), title: 'Hướng dẫn', body: 'Mở lại hướng dẫn bất cứ lúc nào. Mỗi mục có nút "Chỉ cho tôi" để xem trực tiếp trên giao diện.' }
     ]
@@ -195,7 +199,7 @@ export const TOPICS: HelpTopic[] = [
     summary: 'Log thời gian thực, lọc theo app, mức log, từ khóa',
     when: ['App crash / treo và cần biết lý do.', 'Dev nhờ "gửi log" khi tái hiện lỗi.'],
     steps: [
-      'Mở tab Logcat. Chọn app ở ô "Lọc theo app…" để chỉ xem log của app đó (theo PID của app, kiểm tra lại mỗi 2 giây nên vẫn đúng khi app khởi động lại).',
+      'Mở Logcat. Mặc định chỉ hiện log của app đang test (đổi ở ô "Lọc theo app…"; theo PID của app, kiểm tra lại mỗi 2 giây nên vẫn đúng khi app khởi động lại).',
       'Chọn mức log tối thiểu: Verbose < Debug < Info < Warn < Error < Fatal. Chọn Error để chỉ xem lỗi.',
       'Gõ từ khóa vào ô tìm (nội dung hoặc tag). Bật "Aa" để phân biệt hoa thường, ".*" để dùng biểu thức chính quy.',
       'Tái hiện lỗi trên điện thoại, đọc các dòng đỏ (E/F).'
@@ -210,7 +214,7 @@ export const TOPICS: HelpTopic[] = [
     ],
     example: {
       title: 'Tìm lý do app bị crash',
-      steps: ['Chọn app ở "Lọc theo app…", mức Error.', 'Bấm Xóa (cục tẩy).', 'Tái hiện thao tác làm crash.', 'Tìm dòng "FATAL EXCEPTION" màu đỏ — vài dòng ngay dưới là tên lỗi và vị trí trong code.', 'Hoặc bấm F8 để Báo lỗi: crash được đính kèm tự động.']
+      steps: ['Mở app cần xem trên điện thoại, chọn mức Error.', 'Bấm Xóa (cục tẩy).', 'Tái hiện thao tác làm crash.', 'Tìm dòng "FATAL EXCEPTION" màu đỏ — vài dòng ngay dưới là tên lỗi và vị trí trong code.', 'Hoặc bấm F8 để Báo lỗi: crash được đính kèm tự động.']
     },
     tour: [
       { target: tool('logcat'), panel: 'logcat', title: 'Logcat', body: 'Log thời gian thực của điện thoại.' },
@@ -244,7 +248,7 @@ export const TOPICS: HelpTopic[] = [
     summary: 'Xem mọi request của app; giả lập lỗi, 500, chậm',
     when: ['Màn hình hiện sai dữ liệu — cần biết API trả về gì.', 'Muốn xem app xử lý ra sao khi server lỗi / chậm.', 'Dev hỏi "request gửi đi body gì".'],
     steps: [
-      'Mở tab Mạng / API, chọn app. Danh sách lời gọi hiện theo thời gian thực.',
+      'Mở app trên điện thoại: với app bản debug, ADB Kit tự ghi API ở nền ngay cả khi chưa mở bảng này (chip “… API” cạnh ô App đang test). Mở Mạng / API để xem danh sách.',
       'Bấm "Tải lại app" để bắt cả các API gọi lúc mở app.',
       'Bấm một dòng để xem chi tiết: URL, header, body gửi đi, body nhận về (JSON được trình bày đẹp).',
       'Lọc: chọn HTTP / Lệnh, gõ vào ô lọc URL, bấm "Lỗi" để chỉ xem lời gọi lỗi.'
@@ -261,15 +265,15 @@ export const TOPICS: HelpTopic[] = [
     ],
     example: {
       title: 'Kiểm tra app khi server lỗi 500',
-      steps: ['Chọn app, thao tác tới màn cần test để thấy API của màn đó.', 'Bấm vào dòng API đó → "Giả lập 500".', 'Thao tác lại trên điện thoại: app phải hiện thông báo lỗi thân thiện, không trắng màn hay crash.', 'Xong bấm "Bỏ hết" trong hộp vàng.']
+      steps: ['Thao tác tới màn cần test để thấy API của màn đó.', 'Bấm vào dòng API đó → "Giả lập 500".', 'Thao tác lại trên điện thoại: app phải hiện thông báo lỗi thân thiện, không trắng màn hay crash.', 'Xong bấm "Bỏ hết" trong hộp vàng.']
     },
     faq: [
       ['"Không thấy cổng DevTools của WebView, app cũng không có Chucker"', 'App là bản release, hoặc app native không gắn Chucker. Xin dev bản debug/staging.'],
       ['Danh sách trống', 'Thao tác trên app để có lời gọi, hoặc bấm "Tải lại app".']
     ],
     tour: [
-      { target: tool('net'), panel: 'net', title: 'Mạng / API', body: 'Theo dõi mọi request của app đang chọn theo thời gian thực.' },
-      { target: '.log-tools', panel: 'net', title: 'Chọn app & lọc', body: 'Chọn app, Tải lại app để bắt API lúc khởi động, lọc theo loại / URL / chỉ lỗi.' },
+      { target: tool('net'), panel: 'net', title: 'Mạng / API', body: 'Theo dõi mọi request của app đang test theo thời gian thực.' },
+      { target: '.log-tools', panel: 'net', title: 'Lọc', body: 'Tải lại app để bắt API lúc khởi động, lọc theo loại / URL / chỉ lỗi.' },
       { target: '.net-body', panel: 'net', title: 'Danh sách lời gọi', body: 'Bấm một dòng để xem header, body; ở khung chi tiết có Tạo bước kiểm tra và các nút Giả lập.' }
     ]
   },
@@ -280,7 +284,7 @@ export const TOPICS: HelpTopic[] = [
     summary: 'Chậm, chập chờn, mất mạng cho app; ngắt mạng thật cả máy',
     when: ['Test màn hình chờ (loading), nút thử lại, thông báo mất mạng.', 'Kiểm tra app không bị treo / crash khi mạng yếu.'],
     steps: [
-      'Mở tab Mạng / API và chọn app (đang theo dõi).',
+      'Mở app cần test trên điện thoại, rồi mở Mạng / API.',
       'Bấm "Giả lập & phát lại" để mở hộp giả lập. Ở mục "Giả lập mạng cho app" chọn: Chậm (mỗi API trễ ~2,5 giây), Chập chờn (30% API lỗi, còn lại trễ ngẫu nhiên tới 3 giây), Mất mạng (mọi API lỗi).',
       'Thao tác trên app và quan sát. Chọn "Bình thường" để tắt.',
       'Cần mất mạng thật (cả app native, cả ảnh / video): chọn số giây → "Ngắt mạng". Wi-Fi và dữ liệu di động tắt rồi tự bật lại.'
@@ -306,7 +310,7 @@ export const TOPICS: HelpTopic[] = [
     summary: 'Bật / tắt quyền, quyền đặc biệt, đưa app về như mới cài',
     when: ['Test luồng "người dùng từ chối quyền máy ảnh / vị trí".', 'Test lần đầu mở app (hộp thoại xin quyền).'],
     steps: [
-      'Mở tab Quyền, chọn app.',
+      'Mở app cần test trên điện thoại, rồi mở Quyền.',
       'Nhóm "Quyền cần người dùng cho phép": bật / tắt bằng công tắc. Mỗi quyền ghi tên dễ hiểu (ví dụ "Vị trí chính xác") kèm tên kỹ thuật bên dưới (ACCESS_FINE_LOCATION). Chữ "dùng … trước" = lần cuối app dùng quyền đó.',
       'Nhóm "Quyền đặc biệt" (hiển thị trên app khác, báo thức chính xác…): chọn cho phép / chặn / từ chối / mặc định.',
       'Nhóm "Quyền tự cấp khi cài đặt": chỉ xem, không đổi được.'
@@ -320,7 +324,7 @@ export const TOPICS: HelpTopic[] = [
     ],
     faq: [['Công tắc bị mờ', 'Quyền do hệ thống / chính sách cố định, không đổi được.']],
     tour: [
-      { target: tool('perm'), panel: 'perm', title: 'Quyền', body: 'Chọn app để bật/tắt từng quyền.' },
+      { target: tool('perm'), panel: 'perm', title: 'Quyền', body: 'Bật/tắt từng quyền của app đang test.' },
       { target: { text: 'Thu hồi tất cả' }, panel: 'perm', title: 'Như mới cài', body: 'Thu hồi mọi quyền để test lại luồng xin quyền lần đầu.' }
     ]
   },
@@ -388,7 +392,7 @@ export const TOPICS: HelpTopic[] = [
     summary: 'Ghi thao tác, soi phần tử, thêm bước kiểm tra, chạy, báo cáo',
     when: ['Một luồng phải test lại sau mỗi bản build (đăng nhập, thanh toán…).', 'Cần chạy lặp nhiều lần để bắt lỗi thỉnh thoảng mới xảy ra.'],
     steps: [
-      'Mở tab Tự động test › Kịch bản. Chọn app cần test ở ô đầu.',
+      'Mở app cần test trên điện thoại, rồi mở Tự động test › Kịch bản. Kịch bản mới tự nhận app đang test.',
       'Bấm "Ghi thao tác" (chấm đỏ). Dùng điện thoại bên trái: mỗi chạm, vuốt, cuộn, gõ chữ, Back/Home thành một bước. Chờ dòng "✓ Sẵn sàng" trước mỗi lần chạm để bước được gắn với phần tử (không chỉ toạ độ).',
       'Bấm "Dừng ghi". Thêm bước kiểm tra: "Soi phần tử" → bấm lên chữ / nút trên điện thoại → chọn "+ Kiểm tra có hiển thị", "+ Kiểm tra không hiển thị", "+ Chờ xuất hiện", "+ Bấm" hoặc "+ Nếu thấy thì bấm".',
       'Muốn chèn cả một tình huống dựng sẵn (mất mạng giữa chừng, app bị giết rồi mở lại, xoay màn hình, từ chối quyền, đo tốc độ mở…): bấm "Mẫu có sẵn" cạnh "Thêm bước". Mẫu chỉ chuẩn bị và chụp màn hình từng giai đoạn; bạn thêm các bước kiểm tra riêng của app vào giữa.',
@@ -432,12 +436,12 @@ export const TOPICS: HelpTopic[] = [
     tour: [
       { target: tool('auto'), panel: 'auto', title: 'Tự động test', body: 'Ghi lại thao tác thành kịch bản và chạy lại bao nhiêu lần cũng được.' },
       { target: '.auto .seg', panel: 'auto', title: 'Kịch bản / Bộ test', body: 'Kịch bản = một luồng test. Bộ test = nhiều kịch bản, gắn với file KBKT.' },
-      { target: '.auto-row', panel: 'auto', title: 'App cần test', body: 'Chọn app: crash, lỗi JS, API của app này sẽ được ghi lại khi chạy.' },
-      { target: { text: 'Ghi thao tác' }, panel: 'auto', title: 'Ghi thao tác', body: 'Bấm rồi dùng điện thoại bên trái — mỗi thao tác thành một bước. Chờ "✓ Sẵn sàng" trước mỗi lần chạm.' },
-      { target: { text: 'Soi phần tử' }, panel: 'auto', title: 'Soi phần tử', body: 'Bấm lên phần tử trên màn hình, rồi chọn + Kiểm tra có hiển thị / không hiển thị / Chờ xuất hiện / Bấm.' },
-      { target: { text: 'Chạy' }, panel: 'auto', title: 'Chạy', body: 'Chạy kịch bản; chọn số Lượt và tốc độ bên phải.' },
-      { target: { text: 'Tùy chọn chạy' }, panel: 'auto', title: 'Tùy chọn khi chạy', body: 'Bấm để mở: quay video, bắt lỗi WebView, ghi API, đo hiệu năng, và trạng thái app trước khi chạy. Dòng ngay bên dưới luôn tóm tắt đang bật gì. Nút "Thêm bước" nằm ở đầu danh sách bước.' },
-      { target: '.steps', panel: 'auto', title: 'Danh sách bước', body: 'Bấm để chọn bước; Lên / Xuống / Nhân bản / Xóa ở cuối dòng. Khi chạy, bước xanh = đạt, đỏ = lỗi.' }
+      { target: '.auto-row', panel: 'auto', tab: ['autoTab', 'script'], title: 'App cần test', body: 'Tự nhận theo app đang test (kịch bản đã lưu giữ app của nó): crash, lỗi JS, API của app này sẽ được ghi lại khi chạy.' },
+      { target: { text: 'Ghi thao tác' }, panel: 'auto', tab: ['autoTab', 'script'], title: 'Ghi thao tác', body: 'Bấm rồi dùng điện thoại bên trái — mỗi thao tác thành một bước. Chờ "✓ Sẵn sàng" trước mỗi lần chạm.' },
+      { target: { text: 'Soi phần tử' }, panel: 'auto', tab: ['autoTab', 'script'], title: 'Soi phần tử', body: 'Bấm lên phần tử trên màn hình, rồi chọn + Kiểm tra có hiển thị / không hiển thị / Chờ xuất hiện / Bấm.' },
+      { target: { text: 'Chạy' }, panel: 'auto', tab: ['autoTab', 'script'], title: 'Chạy', body: 'Chạy kịch bản; chọn số Lượt và tốc độ bên phải.' },
+      { target: { text: 'Tùy chọn chạy' }, panel: 'auto', tab: ['autoTab', 'script'], title: 'Tùy chọn khi chạy', body: 'Bấm để mở: quay video, bắt lỗi WebView, ghi API, đo hiệu năng, và trạng thái app trước khi chạy. Dòng ngay bên dưới luôn tóm tắt đang bật gì. Nút "Thêm bước" nằm ở đầu danh sách bước.' },
+      { target: '.steps', panel: 'auto', tab: ['autoTab', 'script'], title: 'Danh sách bước', body: 'Bấm để chọn bước; Lên / Xuống / Nhân bản / Xóa ở cuối dòng. Khi chạy, bước xanh = đạt, đỏ = lỗi.' }
     ]
   },
   {
@@ -539,8 +543,8 @@ export const TOPICS: HelpTopic[] = [
     tips: ['Tick đủ ba ô tùy chọn thì mỗi lần chấm Lỗi bạn có đủ ảnh + log + video mà không phải làm gì thêm.', 'Bằng chứng nằm ở Documents\\ADB Kit\\test-tay\\<tên KBKT>\\<mã testcase>\\<giờ>_<kết quả>\\ (index.html, screenshot.png, logcat.txt, video, info.json).'],
     tour: [
       { target: { text: 'Test tay', within: '.auto .seg' }, panel: 'auto', title: 'Test tay', body: 'Chuyển sang tab Test tay để chấm từng dòng KBKT.' },
-      { target: '.mt-actions', panel: 'auto', title: 'Đạt / Lỗi / Xem xét', body: 'Bấm sau khi làm xong các bước trên điện thoại (Alt+1 / 2 / 3). Ảnh, log, video tự được lưu.' },
-      { target: { text: 'Ghi vào KBKT', within: '.mt-head' }, panel: 'auto', title: 'Ghi vào KBKT', body: 'Tạo bản sao file KBKT có kết quả và liên kết tới bằng chứng.' }
+      { target: '.mt-actions', panel: 'auto', tab: ['autoTab', 'manual'], title: 'Đạt / Lỗi / Xem xét', body: 'Bấm sau khi làm xong các bước trên điện thoại (Alt+1 / 2 / 3). Ảnh, log, video tự được lưu.' },
+      { target: { text: 'Ghi vào KBKT', within: '.mt-head' }, panel: 'auto', tab: ['autoTab', 'manual'], title: 'Ghi vào KBKT', body: 'Tạo bản sao file KBKT có kết quả và liên kết tới bằng chứng.' }
     ]
   },
   {
@@ -556,7 +560,7 @@ export const TOPICS: HelpTopic[] = [
     ],
     steps: [
       'Dùng app bản debug. Đăng nhập và đưa app tới trạng thái muốn lưu.',
-      'Mở tab Dữ liệu › Trạng thái app. Chọn app, đặt tên (ví dụ "Tài khoản A – đã đăng nhập"), bấm "Lưu trạng thái". App sẽ được tắt hẳn trong lúc chép.',
+      'Mở Dữ liệu › Trạng thái app. Đặt tên (ví dụ "Tài khoản A – đã đăng nhập"), bấm "Lưu trạng thái". App sẽ được tắt hẳn trong lúc chép.',
       'Khi cần dùng lại: bấm "Khôi phục" ở dòng đó. Dữ liệu hiện tại của app bị thay bằng bản đã lưu và app tự mở lại.',
       'Trong kịch bản tự động: "Thêm bước" › "Khôi phục trạng thái app", chọn app và tên trạng thái. Đặt bước này ngay đầu kịch bản.'
     ],
@@ -567,7 +571,7 @@ export const TOPICS: HelpTopic[] = [
       ['Bút chì', 'Đổi tên / ghi chú.'],
       ['Mũi tên xuống (Xuất)', 'Xuất thành file .adbstate để gửi đồng nghiệp.'],
       ['Nhập từ file', 'Nhập file .adbstate nhận được.'],
-      ['Chỉ app đang chọn', 'Chỉ hiện các trạng thái của app đang chọn ở ô phía trên.']
+      ['Chỉ app đang chọn', 'Chỉ hiện các trạng thái của app đang test.']
     ],
     example: {
       title: 'Hai tài khoản, một bộ test',
@@ -586,7 +590,7 @@ export const TOPICS: HelpTopic[] = [
     tips: ['Bản lưu chứa token đăng nhập: chỉ để trên máy bạn, đừng gửi công khai.', 'Lệnh chạy tự động: bước "Khôi phục trạng thái app" dùng được cả khi chạy bằng dòng lệnh --run trên chính máy tính đã lưu.'],
     tour: [
       { target: { text: 'Trạng thái app', within: '.dt-panel .seg' }, panel: 'data', title: 'Trạng thái app', body: 'Tab này lưu và khôi phục dữ liệu / đăng nhập của app.' },
-      { target: '.st-form', panel: 'data', title: 'Lưu', body: 'Chọn app (bản debug), đặt tên rồi bấm Lưu trạng thái.' }
+      { target: '.st-form', panel: 'data', tab: ['dataTab', 'state'], title: 'Lưu', body: 'Với app bản debug: đặt tên rồi bấm Lưu trạng thái.' }
     ]
   },
   {
@@ -625,7 +629,7 @@ export const TOPICS: HelpTopic[] = [
       title: 'Kiểm tra app giữ dữ liệu khi bị hệ điều hành giết',
       steps: [
         'Mở app, vào màn hình thanh toán và nhập dở số tiền.',
-        'Tab Độ bền › chọn app › "Giết tiến trình rồi quay lại app" › Chạy.',
+        'Độ bền › "Giết tiến trình rồi quay lại app" › Chạy.',
         'App mở lại: về đúng màn hình thanh toán? Số tiền đã nhập còn? Phiên đăng nhập còn? Không → ghi lỗi (bấm F8).',
         'Bật tiếp "Không giữ hoạt động" rồi chuyển qua lại các màn hình để tìm các màn không lưu trạng thái.'
       ]
@@ -656,8 +660,8 @@ export const TOPICS: HelpTopic[] = [
       'Cần số liệu thật để gửi dev thay vì nói “máy bị chậm”.'
     ],
     steps: [
-      'Mở tab Hiệu năng, chọn app cần theo dõi.',
-      'Bấm "Bắt đầu đo", rồi dùng app trên điện thoại như bình thường. Mỗi giây có một điểm mới trên biểu đồ.',
+      'Mở app cần đo trên điện thoại, rồi mở Hiệu năng.',
+      'Bấm "Bắt đầu đo", rồi dùng app trên điện thoại như bình thường. Mỗi giây có một điểm mới trên biểu đồ. Chuyển sang bảng khác vẫn đo tiếp; chip “Đang đo” cạnh ô App đang test để quay lại hoặc dừng.',
       'Khi vừa làm việc đáng ngờ, gõ ghi chú rồi bấm "Đánh dấu" — dấu hiện thành đường đứt trên mọi biểu đồ.',
       'Xem khung "Đáng chú ý" (nếu có), rồi bấm "Lưu CSV" để gửi dev hoặc đính vào báo cáo lỗi.'
     ],
@@ -686,7 +690,7 @@ export const TOPICS: HelpTopic[] = [
     tips: ['Đáng chú ý chỉ là gợi ý “nên xem”, không phải kết luận lỗi.', 'Máy cắm sạc thường nóng hơn nên đừng so nhiệt độ giữa lần có sạc và không sạc.'],
     tour: [
       { target: tool('perf'), panel: 'perf', title: 'Hiệu năng', body: 'Theo dõi app bạn đang dùng theo thời gian thực.' },
-      { target: '.pf-panel .log-tools', panel: 'perf', title: 'Chọn app và bắt đầu', body: 'Chọn app, bấm Bắt đầu đo. Hoàn toàn chỉ đọc.' }
+      { target: '.pf-panel .log-tools', panel: 'perf', title: 'Bắt đầu', body: 'Bấm Bắt đầu đo. Hoàn toàn chỉ đọc.' }
     ]
   },
   {
@@ -700,7 +704,7 @@ export const TOPICS: HelpTopic[] = [
       'Thử deep link và dữ liệu đính kèm (orderId, type…) mà push thật sẽ mang theo.'
     ],
     steps: [
-      'Mở tab Thông báo, chọn app.',
+      'Mở app cần test trên điện thoại, rồi mở Thông báo.',
       'Nhập tiêu đề và nội dung, chọn kiểu hiển thị.',
       'Chọn "Khi chạm vào thông báo": mở app, mở liên kết (deep link) hoặc không làm gì. Thêm dữ liệu đính kèm nếu cần.',
       'Bấm "Đăng thông báo lên điện thoại", kéo thanh thông báo xuống và chạm vào. Hoặc bấm "Chỉ mô phỏng lúc chạm" để mở app ngay.'
@@ -813,7 +817,7 @@ export const TOPICS: HelpTopic[] = [
     summary: 'Soi trang WebView, mở Chrome DevTools, mở / xóa cache miniapp',
     when: ['Miniapp hiện sai, cần xem DOM / console / lỗi JS.', 'Cần vào thẳng một miniapp không phải bấm 5 màn.', 'Miniapp không lên bản mới — muốn tải lại gói.'],
     steps: [
-      'Mở tab Miniapp, chọn super app (bản debug / staging).',
+      'Mở super app (bản debug / staging) trên điện thoại, rồi mở Miniapp.',
       '"WebView đang mở": mỗi trang đang chạy; chấm xanh = đang hiển thị trên màn hình. Bấm "DevTools" để mở Chrome DevTools cho trang đó (Elements, Console, Network, Sources, Application…).',
       '"Miniapp đã tải về máy": tên, appId, phiên bản, dung lượng, lần cập nhật.',
       'Nhập mẫu deep link (Tammi điền sẵn tammi://miniapp?appId={appId}). Bấm "Mở" ở một dòng để vào thẳng miniapp đó.',
@@ -901,8 +905,8 @@ export const TOPICS: HelpTopic[] = [
     ],
     tour: [
       { target: tool('check'), panel: 'check', title: 'Soát UI', body: 'Đổi cấu hình máy và tự tìm lỗi giao diện trên màn đang mở.' },
-      { target: { text: 'Soát', within: '.ck-panel .ck-body' }, panel: 'check', title: 'Soát màn hình', body: 'Đọc màn hình đang mở và liệt kê lỗi; rê chuột vào từng mục để khoanh trên điện thoại.' },
-      { target: { text: 'Thử chữ to' }, panel: 'check', title: 'Chữ to + soát', body: 'Cách nhanh nhất để thấy giao diện vỡ khi người dùng để chữ to.' },
+      { target: { text: 'Soát', within: '.ck-panel .ck-body' }, panel: 'check', tab: ['checkTab', 'scan'], title: 'Soát màn hình', body: 'Đọc màn hình đang mở và liệt kê lỗi; rê chuột vào từng mục để khoanh trên điện thoại.' },
+      { target: { text: 'Thử chữ to' }, panel: 'check', tab: ['checkTab', 'scan'], title: 'Chữ to + soát', body: 'Cách nhanh nhất để thấy giao diện vỡ khi người dùng để chữ to.' },
       { target: { text: 'Cấu hình máy', within: '.ck-panel .seg' }, panel: 'check', title: 'Cấu hình máy', body: 'Tab này đổi chế độ tối, cỡ chữ, kích thước hiển thị, hiệu ứng; nút Khôi phục xuất hiện khi có thay đổi.' },
       { target: { text: 'Vị trí GPS', within: '.ck-panel .seg' }, panel: 'check', title: 'Vị trí GPS', body: 'Tab này giả vị trí của điện thoại: đặt một điểm hoặc đi từ A tới B.' }
     ]
@@ -915,8 +919,8 @@ export const TOPICS: HelpTopic[] = [
     summary: 'Tự lấy mã OTP từ thông báo, điền một chạm; lưu tài khoản test',
     when: ['Đăng nhập bằng OTP nhiều lần mỗi ngày.', 'Tự động hóa luồng đăng nhập có OTP.'],
     steps: [
-      'Mở tab Dữ liệu › "OTP & tài khoản test".',
-      'Bấm "Chờ mã OTP" TRƯỚC khi bấm "Gửi mã" trong app. Thông báo đã có từ trước bị bỏ qua, nên không bao giờ điền nhầm mã cũ.',
+      'Không cần mở bảng nào: cắm máy là ADB Kit tự chờ mã. Khi có mã mới, ngay dưới màn hình điện thoại hiện mã và nút “Điền”.',
+      'Chạm vào ô nhập mã trên điện thoại rồi bấm “Điền”. Thông báo đã có từ trước khi cắm máy bị bỏ qua, nên không điền nhầm mã cũ.',
       'Khi tin nhắn / thông báo có mã tới, mã hiện ở đây (to, màu xanh). Chạm vào ô nhập mã trên điện thoại, rồi bấm "Điền". Hoặc bật "Tự điền" để mã được gõ ngay khi tới.',
       'Tài khoản test: nhập tên gợi nhớ, số điện thoại / tài khoản, mật khẩu, ghi chú → Thêm. Sau đó chạm ô trên điện thoại rồi bấm "Điền tài khoản" / "Điền mật khẩu".',
       'Trong kịch bản tự động: thêm bước "Chờ mã OTP (SMS / thông báo) rồi điền" ngay sau bước chạm vào ô nhập mã.'
@@ -928,7 +932,7 @@ export const TOPICS: HelpTopic[] = [
     ],
     tour: [
       { target: tool('data'), panel: 'data', title: 'Dữ liệu', body: 'OTP & tài khoản test, và xem / sửa dữ liệu của app bản debug.' },
-      { target: { text: 'Chờ mã OTP' }, panel: 'data', title: 'Chờ mã OTP', body: 'Bấm trước khi app gửi mã; mã mới sẽ hiện ra để điền một chạm.' }
+      { target: { text: 'Tự nhận mã' }, panel: 'data', tab: ['dataTab', 'otp'], title: 'Tự nhận mã', body: 'Đang bật thì mã mới tự hiện dưới màn hình điện thoại. “Tự điền” = điền luôn, không cần bấm.' }
     ]
   },
   {
@@ -938,7 +942,7 @@ export const TOPICS: HelpTopic[] = [
     summary: 'SharedPreferences (sửa được), database SQLite, MMKV — bản debug',
     when: ['Bật / tắt feature flag, đổi môi trường dev / staging mà không build lại app.', 'Xóa token để test hết phiên đăng nhập.', 'Kiểm tra app đã lưu đúng dữ liệu vào database chưa.'],
     steps: [
-      'Tab Dữ liệu › "Dữ liệu app", chọn app (phải là bản debug).',
+      'Mở app bản debug trên điện thoại, rồi mở Dữ liệu › "Dữ liệu app".',
       'Bên trái là các file, chia nhóm SharedPreferences / Database / MMKV.',
       'SharedPreferences: sửa giá trị, đổi kiểu, thêm / xóa khóa → "Lưu (đóng app)". App bị đóng để ghi file; mở lại app để áp dụng.',
       'Database: bấm tên bảng để xem 200 dòng đầu, hoặc gõ câu SELECT rồi Ctrl + Enter. Đây là bản sao chỉ đọc.',
@@ -950,7 +954,7 @@ export const TOPICS: HelpTopic[] = [
       ['Muốn sửa database', 'Bản này chỉ xem database (an toàn). Dùng tab Shell với run-as + sqlite3 nếu thật cần.']
     ],
     tips: ['Muốn lưu cả đăng nhập để quay lại sau, hoặc đổi qua lại giữa nhiều tài khoản: dùng tab "Trạng thái app" (xem mục Lưu & khôi phục trạng thái app).'],
-    tour: [{ target: { text: 'Dữ liệu app' }, panel: 'data', title: 'Dữ liệu app', body: 'Chọn app debug để xem prefs, database, MMKV.' }]
+    tour: [{ target: { text: 'Dữ liệu app' }, panel: 'data', title: 'Dữ liệu app', body: 'Với app bản debug: xem prefs, database, MMKV.' }]
   },
   {
     id: 'explore',
@@ -960,7 +964,7 @@ export const TOPICS: HelpTopic[] = [
     when: ['Có bản build mới, muốn "quét" nhanh xem có crash không trước khi test kỹ.', 'Cần danh sách / ảnh tất cả các màn của app.'],
     steps: [
       'Mở khóa điện thoại (và tăng "Thời gian tắt màn hình" nếu chạy lâu). Nên đăng nhập sẵn bằng tài khoản test.',
-      'Tab Tự động test › "Tự khám phá". Chọn app, số phút, thêm các chữ không được bấm (nếu có) → "Bắt đầu khám phá".',
+      'Tab Tự động test › "Tự khám phá". Đặt số phút, thêm các chữ không được bấm (nếu có) → "Bắt đầu khám phá".',
       'ADB Kit tự: bấm lần lượt các nút chưa bấm trên mỗi màn (trên xuống dưới), cuộn thử một lần, rồi Back; tự đồng ý hộp thoại xin quyền; app crash thì ghi lại và mở lại app.',
       'Xong bấm "Mở báo cáo khám phá": số màn, thao tác, crash / ANR (kèm các bước tái hiện từ lúc mở app và stacktrace), lưới ảnh từng màn với "đến từ / dẫn tới" và các vấn đề giao diện tìm thấy.'
     ],
@@ -978,7 +982,7 @@ export const TOPICS: HelpTopic[] = [
     summary: 'Cho app nhận lại đúng phản hồi đã ghi — test ổn định, không phụ thuộc server',
     when: ['Test tự động hay lỗi vì dữ liệu server thay đổi.', 'Cần màn hình với dữ liệu khó tạo (đơn 50 sản phẩm, số dư âm…).', 'Server staging đang chết mà vẫn cần test giao diện.'],
     steps: [
-      'Tab Mạng / API, chọn app, dùng app bình thường để ghi các API (phản hồi được giữ tới 64 KB mỗi lời gọi).',
+      'Mở Mạng / API, dùng app bình thường để ghi các API (phản hồi được giữ tới 64 KB mỗi lời gọi).',
       '"Phát lại N": từ giờ app nhận đúng các phản hồi vừa ghi thay vì gọi server. Hoặc chọn một lời gọi → "Giữ phản hồi này" để chỉ cố định API đó.',
       '"Lưu bộ…": lưu thành file .mock.json (mở bằng Notepad để sửa body / status, ví dụ đổi số dư thành âm). "Mở bộ…" để phát lại file đã lưu.',
       'Trong kịch bản: bước "Giả lập: phát lại API đã ghi (file)" → chọn file .mock.json, rồi bước "Tải lại giao diện app" để áp dụng từ lúc khởi động.',
@@ -992,7 +996,7 @@ export const TOPICS: HelpTopic[] = [
     title: 'Deep link & màn hình của app',
     summary: 'Mọi deep link và màn hình app khai báo — bấm là vào thẳng',
     steps: [
-      'Tab Dữ liệu › "Deep link & màn hình", chọn app (không cần bản debug).',
+      'Tab Dữ liệu › "Deep link & màn hình" (không cần bản debug).',
       'Danh sách deep link (App Link = link https đã xác minh, Web = mở được từ trình duyệt, Intent = chỉ qua intent): sửa phần sau link (id, tham số) rồi "Mở". Nút + lưu vào "Mở link nhanh" (tab Miniapp).',
       'Danh sách màn hình (activity): "Mở" để vào thẳng — chỉ được với màn exported, các màn khác Android sẽ từ chối.'
     ]

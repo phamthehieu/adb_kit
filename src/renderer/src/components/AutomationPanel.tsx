@@ -45,6 +45,8 @@ import {
 import { Key } from '@shared/control'
 import { autoStore, onInspect, onMasksDone, onRecord, useAutoState } from '../lib/automation'
 import { PackagePicker } from './PackagePicker'
+import { useTab } from '../lib/tools'
+import { setTarget, useTarget } from '../lib/target'
 import { SuitePanel } from './SuitePanel'
 import { ExplorePanel } from './ExplorePanel'
 import { PaneHandle } from './PaneHandle'
@@ -225,13 +227,14 @@ export function AutomationPanel({ serial }: { serial: string }) {
   const [picked, setPicked] = useState<UiNode | null>(null)
   const [inspectBusy, setInspectBusy] = useState(false)
   const [selected, setSelected] = useState<number | null>(null)
-  const [tab, setTab] = useState<'script' | 'suite' | 'manual' | 'explore'>(() => {
-    const t = localStorage.getItem('autoTab')
-    return t === 'suite' || t === 'explore' || t === 'manual' ? t : 'script'
-  })
+  const [tab, setTab] = useTab<'script' | 'suite' | 'manual' | 'explore'>('autoTab', ['script', 'suite', 'manual', 'explore'])
+  // A script that has no steps yet is for the app under test; one with steps keeps its own app.
+  const target = useTarget()
+  useEffect(() => {
+    if (target.pkg && !script.steps.length && script.app !== target.pkg) setScriptState((s) => ({ ...s, app: target.pkg }))
+  }, [target.pkg, script.steps.length, script.app])
   const [showInfo, setShowInfo] = useState(false)
   const [optsOpen, setOptsOpen] = useState(() => localStorage.getItem("autoOptsOpen") === "1")
-  useEffect(() => localStorage.setItem('autoTab', tab), [tab])
 
   /** "Sửa" from the suite list: load that script file here. */
   const editFromSuite = async (p: string): Promise<void> => {
@@ -498,7 +501,7 @@ export function AutomationPanel({ serial }: { serial: string }) {
   }
   const newScript = async (): Promise<void> => {
     if (script.steps.length && dirty && !(await ask('Bỏ kịch bản hiện tại?\n\nCác thay đổi chưa lưu sẽ mất.', { danger: true, ok: 'Bỏ và tạo mới' }))) return
-    setScript(() => ({ ...emptyScript(), app: script.app }))
+    setScript(() => ({ ...emptyScript(), app: target.pkg || script.app }))
     setPath(null)
     localStorage.removeItem('autoPath')
     setDirty(false)
@@ -1011,7 +1014,7 @@ export function AutomationPanel({ serial }: { serial: string }) {
           serial={serial}
           placeholder="App cần test (package) — crash và lỗi JS của app này sẽ được ghi lại"
           value={script.app}
-          onChange={(p) => setScript((s) => ({ ...s, app: p }))}
+          onChange={(p) => (script.steps.length ? setScript((s) => ({ ...s, app: p })) : setTarget(p))}
           style={{ flex: 1 }}
         />
         <button className={`iconbtn ${showInfo ? 'on' : ''}`} onClick={() => setShowInfo(!showInfo)} title="Mục đích / Kết quả mong muốn — dùng khi xuất file KBKT" aria-expanded={showInfo}>

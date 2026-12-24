@@ -225,7 +225,8 @@ export class CrashWatcher {
       return
     }
     const native = />>> ([\w.:]+) <<</.exec(line)
-    if (native && /DEBUG/.test(line)) {
+    // app_process = a helper started over adb (the mirror's own server…), never the app under test.
+    if (native && native[1] !== 'app_process' && /DEBUG/.test(line)) {
       setTimeout(() => {
         const lines = this.buffer.slice(Math.max(0, i - 3), i + 57).filter((l) => /DEBUG|libc/.test(l))
         const sig = lines.find((l) => /signal \d+/.test(l))

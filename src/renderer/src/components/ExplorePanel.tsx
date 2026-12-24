@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { Compass, ExternalLink, Loader2, Play, Square } from 'lucide-react'
 import type { ExploreProgress } from '../../../main/explore'
 import { autoStore } from '../lib/automation'
-import { PackagePicker } from './PackagePicker'
+import { useTarget } from '../lib/target'
+import { TargetName } from './TargetBar'
 import { ask } from '../lib/dialog'
 
 /** "Tự khám phá": let ADB Kit walk the app on its own and report screens, crashes, UI issues. */
 export function ExplorePanel({ serial }: { serial: string }) {
-  const [pkg, setPkg] = useState(() => localStorage.getItem('explorePkg') ?? localStorage.getItem('netPkg') ?? '')
+  const { pkg } = useTarget()
   const [minutes, setMinutes] = useState(() => Number(localStorage.getItem('exploreMin') ?? 5) || 5)
   const [avoid, setAvoid] = useState(() => localStorage.getItem('exploreAvoid') ?? '')
   const [running, setRunning] = useState(false)
@@ -18,7 +19,6 @@ export function ExplorePanel({ serial }: { serial: string }) {
 
   const start = async (): Promise<void> => {
     if (!(await ask(`ADB Kit sẽ tự bấm khắp app ${pkg} trong ${minutes} phút (bỏ qua nút đăng xuất, xóa, thanh toán, chuyển tiền, gọi…).\n\nNên dùng tài khoản test và để điện thoại yên trong lúc chạy.`, { title: 'Tự khám phá app', ok: 'Bắt đầu' }))) return
-    localStorage.setItem('explorePkg', pkg)
     localStorage.setItem('exploreMin', String(minutes))
     localStorage.setItem('exploreAvoid', avoid)
     setErr('')
@@ -46,7 +46,7 @@ export function ExplorePanel({ serial }: { serial: string }) {
         </div>
         <div className="ck-grid">
           <span>App</span>
-          <PackagePicker serial={serial} value={pkg} onChange={setPkg} placeholder="App cần khám phá…" />
+          <TargetName pkg={pkg} />
           <span>Thời gian</span>
           <div className="ck-line">
             <input className="input sm num" type="number" min={1} max={120} value={minutes} disabled={running} onChange={(e) => setMinutes(Math.max(1, Math.min(120, +e.target.value || 5)))} />

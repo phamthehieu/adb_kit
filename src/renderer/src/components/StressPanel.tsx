@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, RotateCcw, TriangleAlert, Undo2 } from 'lucide-react'
 import { STRESS_GROUPS, STRESS_ITEMS, type StressGroup, type StressItem, type StressResult, type StressStatus } from '@shared/stress'
-import { PackagePicker } from './PackagePicker'
+import { useTarget } from '../lib/target'
+import { TargetName } from './TargetBar'
 import { ask } from '../lib/dialog'
 
 const GROUP_ORDER: StressGroup[] = ['process', 'power', 'display', 'locale', 'network', 'storage']
@@ -12,7 +13,7 @@ const GROUP_ORDER: StressGroup[] = ['process', 'power', 'display', 'locale', 'ne
  * with one button, even after ADB Kit was closed in between.
  */
 export function StressPanel({ serial }: { serial: string }) {
-  const [pkg, setPkg] = useState(() => localStorage.getItem('stressPkg') ?? localStorage.getItem('netPkg') ?? '')
+  const { pkg } = useTarget()
   const [status, setStatus] = useState<StressStatus | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [results, setResults] = useState<Record<string, StressResult>>({})
@@ -28,9 +29,6 @@ export function StressPanel({ serial }: { serial: string }) {
   useEffect(() => {
     void refresh()
   }, [refresh])
-  useEffect(() => {
-    if (pkg) localStorage.setItem('stressPkg', pkg)
-  }, [pkg])
 
   const applied = new Map((status?.applied ?? []).map((a) => [a.id, a]))
   const label = (id: string): string => STRESS_ITEMS.find((i) => i.id === id)?.label ?? id
@@ -92,7 +90,7 @@ export function StressPanel({ serial }: { serial: string }) {
             {on && <span className="mini-tag bad">đang áp dụng: {applied.get(item.id)!.value}</span>}
           </div>
           <div className="sx-desc">{item.desc}</div>
-          {needsApp && <div className="sx-need">Chọn app cần test ở phía trên để dùng mục này.</div>}
+          {needsApp && <div className="sx-need">Mở app cần test trên điện thoại để dùng mục này.</div>}
           {tooOld && <div className="sx-need">Cần Android {item.minSdk} trở lên (máy này API {status?.sdk}).</div>}
           {r && <div className={`sx-res ${r.ok ? 'ok' : 'bad'}`}>{r.message}</div>}
         </div>
@@ -133,7 +131,7 @@ export function StressPanel({ serial }: { serial: string }) {
   return (
     <div className="panel wide sx-panel">
       <div className="log-tools">
-        <PackagePicker serial={serial} value={pkg} onChange={setPkg} placeholder="App cần test (cho các mục theo app)…" style={{ width: 280 }} />
+        <TargetName pkg={pkg} />
         {status && status.freeMb >= 0 && <span className="devchip" title="Dung lượng trống của phân vùng dữ liệu">Trống {status.freeMb >= 1024 ? `${(status.freeMb / 1024).toFixed(1)} GB` : `${status.freeMb} MB`}</span>}
         {status && status.sdk > 0 && <span className="devchip" title="Phiên bản Android của máy">Android API {status.sdk}</span>}
         <span className="spacer" style={{ flex: 1 }} />

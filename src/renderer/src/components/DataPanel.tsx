@@ -1,23 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Database, FileCode2, KeyRound, Link2, Loader2, MessageSquareText, Play, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react'
 import type { DataFile, DbResult, DbTable, MmkvEntry, PrefEntry } from '@shared/appdata'
 import { PaneHandle } from './PaneHandle'
-import type { OtpHit } from '../../../preload'
-import { setClipboard } from '../lib/control'
-import { PackagePicker } from './PackagePicker'
+import { useTarget } from '../lib/target'
+import { useOtp, setOtpOn, setOtpAutoFill } from '../lib/otp'
+import { typeOnPhone } from '../lib/typing'
+import { useTab } from '../lib/tools'
+import { TargetName } from './TargetBar'
 import { ask } from '../lib/dialog'
 import { AppStateTab } from './AppStatePanel'
-
-/* ------------------------------------------------------------ typing */
-
-/**
- * Type on the phone: ASCII with `adb input text` (works with or without the mirror);
- * accented / other text is pasted through the mirror's clipboard.
- */
-async function typeOnPhone(serial: string, t: string): Promise<void> {
-  if (/^[\x20-\x7e]*$/.test(t)) await window.api.typeText(serial, t)
-  else window.api.mirror.control(setClipboard(t, true))
-}
 
 /* ------------------------------------------------------------ OTP + accounts */
 
@@ -37,35 +28,11 @@ const loadAccounts = (): Account[] => {
 }
 
 function OtpTab({ serial }: { serial: string }) {
-  const [watching, setWatching] = useState(false)
-  const [hits, setHits] = useState<OtpHit[]>([])
-  const [auto, setAuto] = useState(() => localStorage.getItem('otpAuto') === '1')
+  const { on: watching, autoFill: auto, hits } = useOtp()
   const [msg, setMsg] = useState('')
   const [accounts, setAccounts] = useState<Account[]>(loadAccounts)
   const [form, setForm] = useState<Account>({ label: '', user: '', password: '', note: '' })
   const [addOpen, setAddOpen] = useState(false)
-  const autoRef = useRef(auto)
-  autoRef.current = auto
-
-  useEffect(() => {
-    if (!watching) return
-    let alive = true
-    void window.api.otp.start(serial)
-    const t = setInterval(async () => {
-      const h = await window.api.otp.poll(serial).catch(() => [] as OtpHit[])
-      if (!alive || !h.length) return
-      setHits((l) => [...h.reverse(), ...l].slice(0, 20))
-      if (autoRef.current) {
-        await typeOnPhone(serial, h[0].code)
-        setMsg(`Đã tự điền mã ${h[0].code}`)
-      }
-    }, 2000)
-    return () => {
-      alive = false
-      clearInterval(t)
-      void window.api.otp.stop(serial)
-    }
-  }, [watching, serial])
 
   const saveAccounts = (l: Account[]): void => {
     setAccounts(l)
@@ -88,29 +55,26 @@ function OtpTab({ serial }: { serial: string }) {
             <input
               type="checkbox"
               checked={auto}
-              onChange={(e) => {
-                setAuto(e.target.checked)
-                localStorage.setItem('otpAuto', e.target.checked ? '1' : '0')
-              }}
+              onChange={(e) => setOtpAutoFill(e.target.checked)}
             />{' '}
             Tự điền
           </label>
-          <button className={`iconbtn ${watching ? 'danger-outline' : 'primary'}`} onClick={() => setWatching(!watching)}>
-            {watching ? <X size={12} /> : <Play size={12} />} {watching ? 'Dừng chờ' : 'Chờ mã OTP'}
-          </button>
+          <label className="mini-check" title="ADB Kit tự để ý thông báo mới trên điện thoại; tắt nếu bạn không muốn">
+            <input type="checkbox" checked={watching} onChange={(e) => setOtpOn(e.target.checked)} /> Tự nhận mã
+          </label>
         </div>
-        {watching && (
+        {!hits.length && (
           <div className="otp-wait">
-            <Loader2 size={14} className="spin" />
-            <b>Đang chờ mã…</b> <span className="muted">Giờ bấm “Gửi mã” trong app. Mã mới sẽ hiện ngay bên dưới.</span>
+            {watching ? (
+              <>
+                <Loader2 size={14} className="spin" />
+                <b>Sẵn sàng nhận mã</b>
+                <span className="muted">Bấm “Gửi mã” trong app như bình thường. Mã mới hiện ngay cạnh màn hình điện thoại, dù bạn đang mở bảng nào — chạm vào ô nhập mã rồi bấm Điền.</span>
+              </>
+            ) : (
+              <span className="muted">Đang tắt. Bật “Tự nhận mã” để ADB Kit hiện mã mới ngay cạnh màn hình điện thoại.</span>
+            )}
           </div>
-        )}
-        {!watching && !hits.length && (
-          <ol className="otp-steps">
-            <li>Bấm <b>Chờ mã OTP</b> trước khi bấm “Gửi mã” trong app.</li>
-            <li>Bấm “Gửi mã” trong app. Mã mới đến sẽ hiện ở đây (thông báo có từ trước bị bỏ qua).</li>
-            <li>Chạm vào ô nhập mã trên điện thoại, rồi bấm <b>Điền</b> — hoặc bật <b>Tự điền</b> để khỏi phải bấm.</li>
-          </ol>
         )}
         {hits.map((h, i) => (
           <div key={`${h.seenAt}-${i}`} className={`otp-row ${i === 0 ? 'new' : ''}`}>
@@ -206,7 +170,7 @@ const fmtSize = (n: number): string => (n > 1048576 ? `${(n / 1048576).toFixed(1
 const KIND_LABEL: Record<DataFile['kind'], string> = { prefs: 'SharedPreferences', db: 'Database (SQLite)', mmkv: 'MMKV', other: 'Khác' }
 
 function AppDataTab({ serial }: { serial: string }) {
-  const [pkg, setPkg] = useState(() => localStorage.getItem('dataPkg') ?? localStorage.getItem('netPkg') ?? '')
+  const { pkg } = useTarget()
   const [files, setFiles] = useState<DataFile[] | null>(null)
   const [err, setErr] = useState('')
   const [sel, setSel] = useState<DataFile | null>(null)
@@ -215,7 +179,6 @@ function AppDataTab({ serial }: { serial: string }) {
 
   const load = useCallback(async () => {
     if (!pkg) return
-    localStorage.setItem('dataPkg', pkg)
     setLoading(true)
     setErr('')
     try {
@@ -238,7 +201,7 @@ function AppDataTab({ serial }: { serial: string }) {
     <div className="dt-split">
       <div className="dt-files">
         <div className="dt-files-top">
-          <PackagePicker serial={serial} value={pkg} onChange={setPkg} placeholder="App (bản debug)…" />
+          <TargetName pkg={pkg} />
           <div className="dt-files-row">
             <input className="input" placeholder="Lọc file…" value={filter} onChange={(e) => setFilter(e.target.value)} />
             <button className="iconbtn" disabled={!pkg || loading} onClick={() => void load()} title="Đọc lại">
@@ -260,7 +223,7 @@ function AppDataTab({ serial }: { serial: string }) {
         )}
         {!pkg && (
           <ol className="otp-steps">
-            <li>Chọn <b>app bản debug</b> ở ô phía trên.</li>
+            <li>Mở <b>app bản debug</b> cần xem trên điện thoại (hoặc chọn ở ô “App đang test”).</li>
             <li>Chọn một file trong danh sách: SharedPreferences sửa được, database và MMKV chỉ xem.</li>
           </ol>
         )}
@@ -564,7 +527,7 @@ function MmkvView({ serial, pkg, file }: { serial: string; pkg: string; file: Da
 type LinksResult = Awaited<ReturnType<typeof window.api.links.list>>
 
 function LinksTab({ serial }: { serial: string }) {
-  const [pkg, setPkg] = useState(() => localStorage.getItem('dataPkg') ?? localStorage.getItem('netPkg') ?? '')
+  const { pkg } = useTarget()
   const [res, setRes] = useState<LinksResult | null>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
@@ -573,7 +536,6 @@ function LinksTab({ serial }: { serial: string }) {
 
   const load = useCallback(async () => {
     if (!pkg) return
-    localStorage.setItem('dataPkg', pkg)
     setLoading(true)
     setErr('')
     try {
@@ -619,7 +581,7 @@ function LinksTab({ serial }: { serial: string }) {
   return (
     <div className="dt-body">
       <div className="log-tools" style={{ padding: 0, border: 0 }}>
-        <PackagePicker serial={serial} value={pkg} onChange={setPkg} placeholder="Chọn app…" style={{ width: 280 }} />
+        <TargetName pkg={pkg} />
         <button className="iconbtn" disabled={!pkg || loading} onClick={() => void load()} title="Đọc lại">
           {loading ? <Loader2 size={12} className="spin" /> : <RefreshCw size={12} />}
         </button>
@@ -680,11 +642,7 @@ function LinksTab({ serial }: { serial: string }) {
 type DataTab = 'otp' | 'app' | 'state' | 'links'
 
 export function DataPanel({ serial }: { serial: string }) {
-  const [tab, setTab] = useState<DataTab>(() => (localStorage.getItem('dataTab') as DataTab) || 'otp')
-  const pick = (t: DataTab): void => {
-    setTab(t)
-    localStorage.setItem('dataTab', t)
-  }
+  const [tab, pick] = useTab<DataTab>('dataTab', ['otp', 'app', 'state', 'links'])
   return (
     <div className="panel wide dt-panel">
       <div className="panel-head">

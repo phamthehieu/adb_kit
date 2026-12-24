@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, ClipboardCopy, Eraser, FlaskConical, ListPlus, Pause, Play, RotateCcw, Send, Sparkles, WifiOff, X } from 'lucide-react'
 import { NET_PROFILES, callFailed, describeMock, emptyScript, type MockRule, type NetCall, type NetProfile, type Script, type Step } from '@shared/automation'
 import { requestFromCall, toCurl } from '@shared/apilab'
 import { PROXY_RESET_COMMAND, type ProxyStatus } from '@shared/proxy'
-import { PackagePicker } from './PackagePicker'
+import { useTarget } from '../lib/target'
+import { NeedApp, TargetName } from './TargetBar'
+import { netStore, sayNet, setMocks, setNetAuto, setProfile, startNet, stopNet, useNet } from '../lib/net'
 import { PaneHandle } from './PaneHandle'
 import { ApiLabModal } from './ApiLabModal'
 import { ask } from '../lib/dialog'
@@ -72,27 +74,17 @@ function addToScript(step: Step): void {
 }
 
 export function NetworkPanel({ serial }: { serial: string }) {
-  const [pkg, setPkg] = useState(() => localStorage.getItem('netPkg') ?? '')
-  const [calls, setCalls] = useState<Map<string, NetCall>>(new Map())
-  const [running, setRunning] = useState(false)
-  const [paused, setPaused] = useState(false)
+  const { pkg, debuggable } = useTarget()
+  const { calls, running, paused, info, mocks, profile, proxy, auto } = useNet()
+  const setInfo = (f: (l: string[]) => string[]): void => sayNet(f([]).at(-1) ?? '')
+  const setProxy = (p: ProxyStatus | null): void => netStore.set({ proxy: p })
   const [kind, setKind] = useState<Kind>('all')
   const [onlyErrors, setOnlyErrors] = useState(false)
   const [simOpen, setSimOpen] = useState(() => localStorage.getItem('netSimOpen') === '1')
   const [query, setQuery] = useState('')
   const [sel, setSel] = useState<string | null>(null)
-  const [info, setInfo] = useState<string[]>([])
-  const [mocks, setMocksState] = useState<MockRule[]>([])
   const [lab, setLab] = useState<{ call: NetCall | null; tab: 'compose' | 'suite' } | null>(null)
 
-  const setMocks = async (rules: MockRule[]): Promise<void> => {
-    try {
-      await window.api.net.setMocks(rules)
-      setMocksState(rules)
-    } catch (e) {
-      setInfo((l) => [...l.slice(-4), `Không đặt được giả lập: ${(e as Error).message}`])
-    }
-  }
   const mockFor = (c: NetCall, action: MockRule['action']): void => {
     const match = c.kind === 'ipc' ? c.url : c.url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] || c.url
     const rule: MockRule =
@@ -102,17 +94,6 @@ export function NetworkPanel({ serial }: { serial: string }) {
           ? { match, kind: c.kind, action, status: 500, body: '{"error":"ADB Kit giả lập"}' }
           : { match, kind: c.kind, action, body: 'ADB Kit: lỗi giả lập' }
     void setMocks([...mocks, rule])
-  }
-  // Bad network for every API call of the watched app.
-  const [profile, setProfileState] = useState<NetProfile['mode'] | ''>('')
-  const setProfile = async (mode: NetProfile['mode'] | ''): Promise<void> => {
-    try {
-      await window.api.net.setProfile(mode ? NET_PROFILES[mode].profile : null)
-      setProfileState(mode)
-      setInfo((l) => [...l.slice(-4), mode ? `Đang giả lập: ${NET_PROFILES[mode].label} — áp cho mọi API của app (tự hết sau 15 phút)` : 'Mạng trở lại bình thường'])
-    } catch (e) {
-      setInfo((l) => [...l.slice(-4), `Không đặt được: ${(e as Error).message}`])
-    }
   }
   // Real network cut for the whole phone (Wi-Fi + data), switched back on by the phone itself.
   const [cutSec, setCutSec] = useState(10)
@@ -171,40 +152,6 @@ export function NetworkPanel({ serial }: { serial: string }) {
   }
   const replayable = useMemo(() => replayRules([...calls.values()]).length, [calls]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pausedRef = useRef(paused)
-  pausedRef.current = paused
-
-  useEffect(() => {
-    const off1 = window.api.net.onCalls((batch) => {
-      if (pausedRef.current) return
-      setCalls((m) => {
-        const n = new Map(m)
-        for (const c of batch) n.set(c.id, c)
-        // Keep memory bounded on chatty apps.
-        if (n.size > 3000) [...n.keys()].slice(0, n.size - 3000).forEach((k) => n.delete(k))
-        return n
-      })
-    })
-    const off2 = window.api.net.onInfo((m) => setInfo((l) => [...l.slice(-4), m]))
-    return () => {
-      off1()
-      off2()
-      void window.api.net.stop()
-    }
-  }, [])
-
-  // (Re)start watching when the app changes.
-  useEffect(() => {
-    if (!pkg) return
-    localStorage.setItem('netPkg', pkg)
-    setCalls(new Map())
-    setInfo([])
-    setSel(null)
-    setProfileState('') // a new watcher starts with a normal network
-    setRunning(true)
-    void window.api.net.start(serial, pkg)
-  }, [serial, pkg])
-
   const list = useMemo(() => {
     const q = query.trim().toLowerCase()
     return [...calls.values()]
@@ -224,7 +171,6 @@ export function NetworkPanel({ serial }: { serial: string }) {
   }
 
   // Capturing proxy: works for any app, but changes the phone's global proxy while it is on.
-  const [proxy, setProxy] = useState<ProxyStatus | null>(null)
   const [proxyDecrypt, setProxyDecrypt] = useState(() => localStorage.getItem('netProxyDecrypt') === '1')
   const [proxyBusy, setProxyBusy] = useState(false)
   useEffect(() => {
@@ -232,7 +178,6 @@ export function NetworkPanel({ serial }: { serial: string }) {
     void window.api.proxy.status().then((s) => alive && setProxy(s && s.serial === serial ? s : null))
     return () => {
       alive = false
-      void window.api.proxy.stop() // never keep the phone on the proxy after leaving this panel / phone
     }
   }, [serial])
   const note = (m: string): void => setInfo((l) => [...l.slice(-4), m])
@@ -272,20 +217,15 @@ export function NetworkPanel({ serial }: { serial: string }) {
     }
   }
 
-  const stop = async (): Promise<void> => {
-    await window.api.net.stop()
-    setRunning(false)
-    setProfileState('')
-  }
 
   return (
     <div className="panel wide">
       <div className="log-tools">
-        <PackagePicker serial={serial} value={pkg} onChange={setPkg} placeholder="Chọn app cần theo dõi…" style={{ width: 260 }} />
+        <TargetName pkg={pkg} />
         {running ? (
-          <button className="iconbtn" onClick={stop} title="Ngừng theo dõi"><X size={13} /> Ngừng</button>
+          <button className="iconbtn" onClick={() => (setNetAuto(false), void stopNet())} title="Ngừng theo dõi"><X size={13} /> Ngừng</button>
         ) : (
-          <button className="iconbtn primary" disabled={!pkg} onClick={() => { setRunning(true); void window.api.net.start(serial, pkg) }}>
+          <button className="iconbtn primary" disabled={!pkg} onClick={() => (setNetAuto(true), void startNet(serial, pkg))}>
             <Play size={13} /> Theo dõi
           </button>
         )}
@@ -306,10 +246,10 @@ export function NetworkPanel({ serial }: { serial: string }) {
         <button className={`iconbtn ${onlyErrors ? 'on' : ''}`} onClick={() => setOnlyErrors(!onlyErrors)} title="Chỉ hiện lỗi">
           Lỗi{errCount ? ` (${errCount})` : ''}
         </button>
-        <button className={`iconbtn ${paused ? 'on' : ''}`} onClick={() => setPaused(!paused)} title={paused ? 'Tiếp tục cập nhật danh sách' : 'Tạm dừng cập nhật danh sách'} aria-pressed={paused}>
+        <button className={`iconbtn ${paused ? 'on' : ''}`} onClick={() => netStore.set({ paused: !paused })} title={paused ? 'Tiếp tục cập nhật danh sách' : 'Tạm dừng cập nhật danh sách'} aria-pressed={paused}>
           {paused ? <Play size={13} /> : <Pause size={13} />}
         </button>
-        <button className="iconbtn" title="Xóa danh sách" onClick={() => { setCalls(new Map()); setSel(null) }}><Eraser size={14} /></button>
+        <button className="iconbtn" title="Xóa danh sách" onClick={() => { netStore.set({ calls: new Map() }); setSel(null) }}><Eraser size={14} /></button>
         <button
           className="iconbtn"
           onClick={() => setLab({ call: selected?.kind === 'http' ? selected : null, tab: 'compose' })}
@@ -435,10 +375,15 @@ export function NetworkPanel({ serial }: { serial: string }) {
       )}
       <div className="net-body">
         <div className="net-list">
-          {!pkg && <div className="steps-empty">Chọn app để xem các request HTTP theo thời gian thực: app WebView/Tauri (cả lệnh JS → Rust) hoặc app native có Chucker. App cần là bản build debug.</div>}
-          {pkg && calls.size === 0 && (
+          {!pkg && <NeedApp serial={serial} why="và ghi lại mọi API app gọi" />}
+          {pkg && calls.size === 0 && debuggable === false && (
             <div className="steps-empty">
-              Đang chờ… Thao tác trên app để thấy lời gọi, hoặc bấm <b>Tải lại app</b> để bắt cả những gì app gọi lúc khởi động.
+              App này là bản phát hành nên Android không cho đọc API. Hãy cài <b>bản debug</b> (xin dev), hoặc mở <b>Giả lập &amp; phát lại</b> › <b>Bật proxy</b>.
+            </div>
+          )}
+          {pkg && calls.size === 0 && debuggable !== false && (
+            <div className="steps-empty">
+              {running ? 'Đang chờ… ' : auto ? 'Đang chuẩn bị… ' : 'Đã ngừng theo dõi — bấm Theo dõi để ghi tiếp. '} Thao tác trên app để thấy lời gọi, hoặc bấm <b>Tải lại app</b> để bắt cả những gì app gọi lúc khởi động.
             </div>
           )}
           {list.map((c) => (

@@ -186,6 +186,11 @@ export async function packageCatalog(serial: string): Promise<{ all: string[]; u
   return { all, user: u }
 }
 
+/** True when the app is a debug build (its API calls and data can be read). */
+export async function isDebuggable(serial: string, pkg: string): Promise<boolean> {
+  return (await shell(serial, `run-as ${q(pkg)} true`)).code === 0
+}
+
 /** Package of the app currently in front (null on lock screen / launcher-less states). */
 export async function foregroundPackage(serial: string): Promise<string | null> {
   const r = await shell(serial, 'dumpsys window | grep -E "mFocusedApp|mCurrentFocus"')
@@ -194,10 +199,13 @@ export async function foregroundPackage(serial: string): Promise<string | null> 
 }
 
 export async function pidsOf(serial: string, pkg: string): Promise<number[]> {
-  // Include the app's secondary processes too (e.g. "com.foo:remote").
-  const r = await shell(serial, 'ps -A -o PID,NAME')
+  return pidsIn((await shell(serial, 'ps -A -o PID,NAME')).stdout, pkg)
+}
+
+/** The app's processes in a `ps -A -o PID,NAME` list, secondary ones too (e.g. "com.foo:remote"). */
+export function pidsIn(ps: string, pkg: string): number[] {
   const pids: number[] = []
-  for (const line of r.stdout.split(/\r?\n/)) {
+  for (const line of ps.split(/\r?\n/)) {
     const m = /^\s*(\d+)\s+(\S+)/.exec(line)
     if (m && (m[2] === pkg || m[2].startsWith(pkg + ':'))) pids.push(Number(m[1]))
   }

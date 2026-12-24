@@ -65,6 +65,7 @@ import {
   listPackages,
   packageCatalog,
   foregroundPackage,
+  isDebuggable,
   makeDir,
   pidsOf,
   pull,
@@ -280,7 +281,7 @@ function registerSuiteIpc(): void {
     const m = new MultiRun(serials, suite, opts, () => mirror, (ev) => send('multi:event', ev), reportsRoot(), templatesDir)
     multiRun = m
     try {
-      await m.run()
+      await withoutCapture(() => m.run())
     } finally {
       if (multiRun === m) multiRun = null
     }
@@ -291,7 +292,7 @@ function registerSuiteIpc(): void {
     const s = new SuiteRunner(serial, suite, opts, () => mirror, (ev) => send('suite:event', ev), reportsRoot(), templatesDir)
     suiteRunner = s
     try {
-      await s.run()
+      await withoutCapture(() => s.run())
     } finally {
       if (suiteRunner === s) suiteRunner = null
     }
@@ -383,6 +384,71 @@ setInterval(() => {
   send('net:calls', batch)
 }, 250)
 
+/** The app being captured, and a counter so that the latest start / stop always wins. */
+let liveFor: { serial: string; pkg: string } | null = null
+let captureSeq = 0
+
+async function stopCapture(): Promise<void> {
+  captureSeq++
+  const [n, c] = [liveNet, liveChucker]
+  liveNet = null
+  liveChucker = null
+  liveFor = null
+  await n?.stop()
+  await c?.stop()
+}
+
+async function startCapture(serial: string, pkg: string): Promise<void> {
+  await stopCapture()
+  const mine = captureSeq
+  netQueue = []
+  const devNow = Number((await shell(serial, 'date +%s')).stdout.trim()) * 1000 || Date.now()
+  if (mine !== captureSeq) return // another app was chosen meanwhile
+  // Native apps (OkHttp + Chucker) have no WebView to inspect: read Chucker's database.
+  const chk = new ChuckerWatcher(serial, pkg, { onCall: (c) => (netQueue.push(c), noteCall(pkg, c)), onInfo: (m) => send('net:info', m) }, Date.now() - 1000)
+  liveChucker = chk
+  const chkReady = chk.start().catch(() => false)
+  const insp = new WebViewInspector(
+    serial,
+    pkg,
+    devNow,
+    {
+      onCall: (c) => {
+        netQueue.push(c)
+        noteCall(pkg, c)
+      },
+      onInfo: (m) => {
+        if (!m.startsWith('Không thấy cổng DevTools')) return send('net:info', m)
+        // Only complain when neither source works.
+        void chkReady.then((ok) => {
+          if (!ok)
+            send('net:info', 'Không thấy cổng DevTools của WebView, app cũng không có Chucker (cần bản build debug) — không bắt được API')
+        })
+      },
+      onError: (e) => {
+        noteError(pkg, e)
+        if (e.kind !== 'network') send('net:info', `⚠ ${e.kind === 'exception' ? 'Lỗi JS' : e.kind}: ${e.message}`)
+      }
+    },
+    { errors: true, network: true, bridge: true, idleMs: 3000 }
+  )
+  liveNet = insp
+  liveFor = { serial, pkg }
+  insp.start()
+}
+
+/** A test run listens to the app itself: hand the app over, and take it back afterwards. */
+async function withoutCapture<T>(run: () => Promise<T>): Promise<T> {
+  const was = liveFor
+  if (was) await stopCapture()
+  const seq = captureSeq
+  try {
+    return await run()
+  } finally {
+    if (was && seq === captureSeq) void startCapture(was.serial, was.pkg)
+  }
+}
+
 /** Size of a directory tree in bytes. */
 function dirSize(p: string): number {
   let total = 0
@@ -430,43 +496,7 @@ function registerReportsIpc(): void {
 
 function registerInspectIpc(): void {
   registerReportsIpc()
-  ipcMain.handle('net:start', async (_e, serial: string, pkg: string) => {
-    await liveNet?.stop()
-    await liveChucker?.stop()
-    liveChucker = null
-    netQueue = []
-    const devNow = Number((await shell(serial, 'date +%s')).stdout.trim()) * 1000 || Date.now()
-    // Native apps (OkHttp + Chucker) have no WebView to inspect: read Chucker's database.
-    const chk = new ChuckerWatcher(serial, pkg, { onCall: (c) => (netQueue.push(c), noteCall(pkg, c)), onInfo: (m) => send('net:info', m) }, Date.now() - 1000)
-    liveChucker = chk
-    const chkReady = chk.start().catch(() => false)
-    const insp = new WebViewInspector(
-      serial,
-      pkg,
-      devNow,
-      {
-        onCall: (c) => {
-          netQueue.push(c)
-          noteCall(pkg, c)
-        },
-        onInfo: (m) => {
-          if (!m.startsWith('Không thấy cổng DevTools')) return send('net:info', m)
-          // Only complain when neither source works.
-          void chkReady.then((ok) => {
-            if (!ok)
-              send('net:info', 'Không thấy cổng DevTools của WebView, app cũng không có Chucker (cần bản build debug) — không bắt được API')
-          })
-        },
-        onError: (e) => {
-          noteError(pkg, e)
-          if (e.kind !== 'network') send('net:info', `⚠ ${e.kind === 'exception' ? 'Lỗi JS' : e.kind}: ${e.message}`)
-        }
-      },
-      { errors: true, network: true, bridge: true }
-    )
-    liveNet = insp
-    insp.start()
-  })
+  ipcMain.handle('net:start', (_e, serial: string, pkg: string) => startCapture(serial, pkg))
   ipcMain.handle('proxy:start', (_e, serial: string, decrypt: boolean) =>
     startPhoneProxy(serial, decrypt, { onCall: (c) => netQueue.push(c), onInfo: (m) => send('net:info', m) })
   )
@@ -478,13 +508,9 @@ function registerInspectIpc(): void {
   ipcMain.handle('desk:uninstall', (_e, serial: string) => uninstallDeskApp(serial))
   ipcMain.handle('desk:config', (_e, config: Partial<DeskConfig>) => setDeskConfig(config))
   ipcMain.handle('desk:state', () => ({ status: deskStatus(), snapshot: deskSnapshot() }))
-  ipcMain.handle('net:stop', async () => {
-    await liveNet?.stop()
-    liveNet = null
-    await liveChucker?.stop()
-    liveChucker = null
-  })
+  ipcMain.handle('net:stop', () => stopCapture())
   ipcMain.handle('net:reload', async (_e, serial: string, pkg: string) => {
+    liveNet?.eager()
     if (liveNet?.connected) return liveNet.reload()
     // Native app: restart it so its startup calls are captured too.
     if (liveChucker?.active && serial && pkg) {
@@ -850,7 +876,7 @@ function registerAutomationIpc(): void {
     const r = new Runner(serial, script, opts, () => mirror, (ev) => send('auto:event', ev), reportsRoot())
     runner = r
     try {
-      await r.run()
+      await withoutCapture(() => r.run())
     } catch (e) {
       send('auto:event', { kind: 'end', result: 'failed', message: `Lỗi bộ chạy: ${(e as Error).message}` })
     } finally {
@@ -1006,6 +1032,7 @@ function registerIpc(): void {
   ipcMain.handle('apps:list', (_e, serial: string) => listPackages(serial))
   ipcMain.handle('apps:catalog', (_e, serial: string) => packageCatalog(serial))
   ipcMain.handle('apps:foreground', (_e, serial: string) => foregroundPackage(serial))
+  ipcMain.handle('apps:debuggable', (_e, serial: string, pkg: string) => isDebuggable(serial, pkg))
   ipcMain.handle('apps:pids', (_e, serial: string, pkg: string) => pidsOf(serial, pkg))
 
   ipcMain.handle('shell:start', (_e, serial: string, cols: number, rows: number) => term.start(serial, cols, rows))

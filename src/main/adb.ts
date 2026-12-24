@@ -99,7 +99,96 @@ export function adbSpawn(args: string[], opts: SpawnOptions = {}): ChildProcess 
 
 /** Run a shell command on a device; returns stdout (stderr appended on failure). */
 export async function shell(serial: string, command: string, timeoutMs?: number): Promise<RunResult> {
-  return adb(['-s', serial, 'shell', command], timeoutMs)
+  return (await shellViaServer(serial, command, timeoutMs ?? 30_000)) ?? adb(['-s', serial, 'shell', command], timeoutMs)
+}
+
+/** Phones whose adbd has no "shell v2" (Android 6 and older): always use the adb command for them. */
+const noShellV2 = new Set<string>()
+
+/** Reads the packets of adb's "shell v2" protocol: 1 byte id, 4 bytes length (LE), data. */
+export class ShellPackets {
+  private rest: Buffer = Buffer.alloc(0)
+  readonly out: Buffer[] = []
+  readonly err: Buffer[] = []
+  /** Exit code of the command, once it ended. */
+  exit: number | null = null
+
+  push(b: Buffer): void {
+    this.rest = this.rest.length ? Buffer.concat([this.rest, b]) : b
+    while (this.rest.length >= 5) {
+      const len = this.rest.readUInt32LE(1)
+      if (this.rest.length < 5 + len) return
+      const id = this.rest[0]
+      const data = this.rest.subarray(5, 5 + len)
+      if (id === 1) this.out.push(data)
+      else if (id === 2) this.err.push(data)
+      else if (id === 3) this.exit = data[0] ?? 0
+      this.rest = this.rest.subarray(5 + len)
+    }
+  }
+}
+
+/**
+ * Same as `adb -s <serial> shell <command>`, but talking to the adb server directly. Several
+ * features read the phone every few seconds; a process per reading is what made them expensive
+ * (above all on Windows). Resolves with null when the command was NOT started, so the caller can
+ * safely run it the normal way; once it started it is never run twice.
+ */
+function shellViaServer(serial: string, command: string, timeoutMs: number): Promise<RunResult | null> {
+  if (process.env.ADB_SERVER_SOCKET || noShellV2.has(serial)) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const sock = connect({ host: '127.0.0.1', port: Number(process.env.ANDROID_ADB_SERVER_PORT) || 5037 })
+    const packets = new ShellPackets()
+    const send = (msg: string): void => {
+      const body = Buffer.from(msg, 'utf8')
+      sock.write(Buffer.concat([Buffer.from(body.length.toString(16).padStart(4, '0')), body]))
+    }
+    let stage: 'transport' | 'shell' | 'running' = 'transport'
+    let head: Buffer = Buffer.alloc(0)
+    let settled = false
+    const done = (r: RunResult | null): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      sock.destroy()
+      resolve(r)
+    }
+    const result = (code: number, note = ''): RunResult => ({
+      code,
+      stdout: Buffer.concat(packets.out).toString('utf8'),
+      stderr: Buffer.concat(packets.err).toString('utf8') || note
+    })
+    const timer = setTimeout(() => done(stage === 'running' ? result(1, `adb shell: quá ${Math.round(timeoutMs / 1000)} giây chưa xong`) : null), timeoutMs)
+    const ended = (): void => done(stage === 'running' ? result(1, 'mất kết nối với điện thoại') : null)
+    sock.on('error', ended)
+    sock.on('close', ended)
+    // A command is limited to what fits the 4 hex digits of the request length.
+    sock.on('connect', () => (Buffer.byteLength(command) > 60_000 ? done(null) : send(`host:transport:${serial}`)))
+    sock.on('data', (b: Buffer) => {
+      if (stage !== 'running') {
+        head = Buffer.concat([head, b])
+        while (stage !== 'running' && head.length >= 4) {
+          const ok = head.toString('latin1', 0, 4) === 'OKAY'
+          head = head.subarray(4)
+          if (!ok) {
+            if (stage === 'shell') noShellV2.add(serial)
+            return done(null)
+          }
+          if (stage === 'transport') {
+            stage = 'shell'
+            send(`shell,v2,raw:${command}`)
+          } else {
+            stage = 'running'
+            sock.write(Buffer.from([4, 0, 0, 0, 0])) // nothing will be typed: close stdin
+          }
+        }
+        if (stage !== 'running' || !head.length) return
+        b = head
+      }
+      packets.push(b)
+      if (packets.exit !== null) done(result(packets.exit, packets.exit ? `Lệnh trên điện thoại kết thúc với mã lỗi ${packets.exit}` : ''))
+    })
+  })
 }
 
 /** Quote a value for the Android (mksh/toybox) shell. */

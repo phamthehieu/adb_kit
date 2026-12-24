@@ -114,6 +114,8 @@ const api = {
     list: (serial: string): Promise<string[]> => invoke('apps:list', serial),
     catalog: (serial: string): Promise<{ all: string[]; user: string[] }> => invoke('apps:catalog', serial),
     foreground: (serial: string): Promise<string | null> => invoke('apps:foreground', serial),
+    /** Debug build: API calls and app data can be read. */
+    debuggable: (serial: string, pkg: string): Promise<boolean> => invoke('apps:debuggable', serial, pkg),
     pids: (serial: string, pkg: string): Promise<number[]> => invoke('apps:pids', serial, pkg)
   },
 

@@ -1,5 +1,5 @@
 import { adb, shell } from './adb'
-import { pidsOf } from './services'
+import { pidsIn } from './services'
 import { TAURI_HOOK_SCRIPT, TAURI_MARK } from './tauriHook'
 import { CAP_HOOK_SCRIPT, CAP_MARK } from './bridgeHook'
 import type { MockRule, NetCall, NetProfile, Selector, WebError } from '../shared/automation'
@@ -29,6 +29,11 @@ export interface InspectorOptions {
    * containers (JS → native plugin calls, incl. WVFetch HTTP).
    */
   bridge: boolean
+  /**
+   * How often to look for the app's WebView while none is found (ms). A test run looks twice a
+   * second so nothing is missed at launch; the all-day background capture slows down after a while.
+   */
+  idleMs?: number
 }
 
 const shorten = (url = ''): string => url.replace(/^https?:\/\/[^/]+/, '') || url
@@ -173,9 +178,16 @@ export class WebViewInspector {
   }
 
   start(): void {
+    this.eager()
     void this.tick()
     // Poll quickly while detached so a freshly launched app is caught near its start.
     this.timer = setInterval(() => void this.tick(), 500)
+  }
+
+  private eagerUntil = 0
+  /** Look often again for a moment (the app was just opened or restarted). */
+  eager(): void {
+    this.eagerUntil = Date.now() + 15_000
   }
 
   private ticking = false
@@ -184,7 +196,9 @@ export class WebViewInspector {
     if (this.stopped || this.ticking) return
     // Once attached keep looking, more slowly, for new pages: a super-app opens each
     // mini-app in a new WebView (often the same process, sometimes another one).
-    if (this.sockets.size && Date.now() - this.lastScan < 1500) return
+    const since = Date.now() - this.lastScan
+    if (this.sockets.size && since < 1500) return
+    if (!this.sockets.size && this.opts.idleMs && Date.now() > this.eagerUntil && since < this.opts.idleMs) return
     this.lastScan = Date.now()
     this.ticking = true
     try {
@@ -196,10 +210,12 @@ export class WebViewInspector {
 
   private async tickInner(): Promise<void> {
     try {
-      const pids = await pidsOf(this.serial, this.pkg)
+      // One command for both lists: this runs every second or two for as long as the app is watched.
+      const r = await shell(this.serial, 'ps -A -o PID,NAME; echo @@; grep webview_devtools_remote_ /proc/net/unix')
+      const [ps, unix = ''] = r.stdout.split('@@')
+      const pids = pidsIn(ps, this.pkg)
       if (!pids.length) return
-      const unix = await shell(this.serial, 'cat /proc/net/unix')
-      const hits = [...new Set([...unix.stdout.matchAll(/@(webview_devtools_remote_(\d+))/g)].filter((m) => pids.includes(Number(m[2]))).map((m) => m[1]))]
+      const hits = [...new Set([...unix.matchAll(/@(webview_devtools_remote_(\d+))/g)].filter((m) => pids.includes(Number(m[2]))).map((m) => m[1]))]
       // Forget sockets of processes that are gone.
       for (const [name, port] of this.ports) {
         if (hits.includes(name)) continue

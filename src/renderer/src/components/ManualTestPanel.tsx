@@ -28,7 +28,7 @@ export function ManualTestPanel({ serial }: { serial: string }) {
   const [q, setQ] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<{ text: string; bad?: boolean; path?: string; bug?: boolean } | null>(null)
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean; path?: string; bug?: KbktLink } | null>(null)
   const [opts, setOptsState] = useState(loadOpts)
   const detail = useRef<HTMLDivElement>(null)
 
@@ -128,7 +128,7 @@ export function ManualTestPanel({ serial }: { serial: string }) {
     update(key, { manual: result, note: note.trim(), evidence, testedAt: Date.now() })
     setBusy(false)
     if (warn) setMsg({ text: `Đã ghi kết quả “${MANUAL_LABEL[result]}” nhưng CHƯA có bằng chứng: ${warn}`, bad: true })
-    else setMsg({ text: `Đã ghi “${MANUAL_LABEL[result]}” kèm bằng chứng`, path: evidence, bug: result === 'F' })
+    else setMsg({ text: `Đã ghi “${MANUAL_LABEL[result]}” kèm bằng chứng`, path: evidence, bug: result === 'F' ? { ...cur, note: note.trim() } : undefined })
     if (opts.advance) {
       const n = nextTodo(key)
       if (n) {
@@ -168,11 +168,11 @@ export function ManualTestPanel({ serial }: { serial: string }) {
     }
   }
 
-  const reportBug = (): void => {
-    if (!cur) return
+  // The panel may already show the next test case: report the one that was marked.
+  const reportBug = (c: KbktLink): void => {
     window.dispatchEvent(
       new CustomEvent('adbkit:report-bug', {
-        detail: { title: `[${cur.code || `dòng ${cur.row}`}] ${cur.purpose}`.slice(0, 160), actual: `${note.trim() || '(mô tả lỗi)'}\n\nCác bước:\n${cur.steps}\n\nKết quả mong muốn:\n${cur.expected}` }
+        detail: { title: `[${c.code || `dòng ${c.row}`}] ${c.purpose}`.slice(0, 160), actual: `${c.note || '(mô tả lỗi)'}\n\nCác bước:\n${c.steps}`, expected: c.expected }
       })
     )
   }
@@ -332,8 +332,8 @@ export function ManualTestPanel({ serial }: { serial: string }) {
                     </button>
                   )}
                   {msg.bug && (
-                    <button className="iconbtn sm-btn danger-outline" onClick={reportBug} title="Mở hộp báo lỗi với tiêu đề và các bước đã điền sẵn">
-                      <Bug size={12} /> Tạo báo lỗi
+                    <button className="iconbtn sm-btn danger-outline" onClick={() => reportBug(msg.bug!)} title="Mở hộp báo lỗi với tiêu đề và các bước đã điền sẵn">
+                      <Bug size={12} /> Tạo báo lỗi {msg.bug.code}
                     </button>
                   )}
                 </div>

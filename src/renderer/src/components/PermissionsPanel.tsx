@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Eraser, ExternalLink, ListPlus, Loader2, RefreshCw, ShieldCheck, ShieldOff } from 'lucide-react'
 import { emptyScript, shortPerm, type FreshMode, type FreshPerms, type PermissionInfo, type Script, type Step } from '@shared/automation'
-import { PackagePicker } from './PackagePicker'
+import { useTarget } from '../lib/target'
+import { NeedApp, TargetName } from './TargetBar'
 import { ask } from '../lib/dialog'
 import { permName } from '../lib/permLabels'
 
@@ -24,7 +25,7 @@ function addToScript(step: Step): void {
 }
 
 export function PermissionsPanel({ serial }: { serial: string }) {
-  const [pkg, setPkg] = useState(() => localStorage.getItem('permPkg') ?? localStorage.getItem('netPkg') ?? '')
+  const { pkg } = useTarget()
   const [perms, setPerms] = useState<PermissionInfo[] | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null)
@@ -41,7 +42,6 @@ export function PermissionsPanel({ serial }: { serial: string }) {
 
   useEffect(() => {
     if (!pkg) return
-    localStorage.setItem('permPkg', pkg)
     setPerms(null)
     setMsg(null)
     void load()
@@ -90,7 +90,7 @@ export function PermissionsPanel({ serial }: { serial: string }) {
   return (
     <div className="panel wide">
       <div className="log-tools">
-        <PackagePicker serial={serial} value={pkg} onChange={setPkg} placeholder="Chọn app…" style={{ width: 260 }} />
+        <TargetName pkg={pkg} />
         <button className="iconbtn" disabled={!pkg} onClick={() => void load()} title="Đọc lại"><RefreshCw size={13} /></button>
         <span className="spacer" style={{ flex: 1 }} />
         <button
@@ -134,7 +134,7 @@ export function PermissionsPanel({ serial }: { serial: string }) {
       {msg && <div className={`log-meta ${msg.error ? 'bad' : ''}`}>{msg.text}</div>}
 
       <div className="panel-body perms">
-        {!pkg && <div className="steps-empty">Chọn app để xem và bật/tắt quyền.</div>}
+        {!pkg && <NeedApp serial={serial} why="để xem và bật / tắt quyền" />}
         {pkg && !perms && (
           <div className="steps-empty"><Loader2 size={16} className="spin" /></div>
         )}

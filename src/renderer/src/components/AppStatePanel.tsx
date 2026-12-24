@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Download, Loader2, Pencil, RotateCcw, Save, Trash2, Upload } from 'lucide-react'
 import type { AppStateMeta } from '@shared/appstate'
 import { PackagePicker } from './PackagePicker'
+import { useTarget } from '../lib/target'
+import { TargetName } from './TargetBar'
 import { ask } from '../lib/dialog'
 
 /** Fields of the "Khôi phục trạng thái app" step in a script: app, which saved state, open afterwards. */
@@ -53,7 +55,7 @@ const kb = (n: number): string => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB
  * instead of logging in again before every test. Also usable as a step in automated scripts.
  */
 export function AppStateTab({ serial }: { serial: string }) {
-  const [pkg, setPkg] = useState(() => localStorage.getItem('statePkg') ?? localStorage.getItem('dataPkg') ?? localStorage.getItem('netPkg') ?? '')
+  const { pkg } = useTarget()
   const [list, setList] = useState<AppStateMeta[]>([])
   const [onlyPkg, setOnlyPkg] = useState(() => localStorage.getItem('stateOnlyPkg') !== '0')
   const [name, setName] = useState('')
@@ -71,9 +73,6 @@ export function AppStateTab({ serial }: { serial: string }) {
   useEffect(() => {
     void refresh()
   }, [refresh])
-  useEffect(() => {
-    if (pkg) localStorage.setItem('statePkg', pkg)
-  }, [pkg])
 
   const run = async (key: string, fn: () => Promise<{ text: string; warn?: string } | void>): Promise<void> => {
     setBusy(key)
@@ -126,7 +125,7 @@ export function AppStateTab({ serial }: { serial: string }) {
           <span className="muted">chép dữ liệu riêng của app (đăng nhập, cài đặt, cơ sở dữ liệu) về máy tính</span>
         </div>
         <div className="st-form">
-          <PackagePicker serial={serial} value={pkg} onChange={setPkg} placeholder="App (bản debug)…" />
+          <TargetName pkg={pkg} />
           <input className="input" placeholder="Tên, ví dụ: Tài khoản A – đã đăng nhập" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && pkg && name.trim() && void save()} />
           <input className="input" placeholder="Ghi chú (tùy chọn)" value={note} onChange={(e) => setNote(e.target.value)} />
           <button className="iconbtn primary" disabled={!pkg || !name.trim() || !!busy} onClick={() => void save()} title="App sẽ được tắt hẳn trong lúc chép để dữ liệu đầy đủ">

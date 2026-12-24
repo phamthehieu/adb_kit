@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { BellRing, Loader2, Plus, Smartphone, Trash2 } from 'lucide-react'
 import type { PushExtra, PushInfo, PushResult, PushTap } from '@shared/push'
-import { PackagePicker } from './PackagePicker'
+import { useTarget } from '../lib/target'
+import { TargetName } from './TargetBar'
 
 interface Saved {
   title: string
@@ -32,7 +33,7 @@ const TAPS: { id: PushTap; label: string; hint: string }[] = [
  * on this panel says what to do for that.)
  */
 export function PushPanel({ serial }: { serial: string }) {
-  const [pkg, setPkg] = useState(() => localStorage.getItem('pushPkg') ?? localStorage.getItem('netPkg') ?? '')
+  const { pkg } = useTarget()
   const [form, setForm] = useState<Saved>(load)
   const [info, setInfo] = useState<PushInfo | null>(null)
   const [busy, setBusy] = useState<'post' | 'open' | null>(null)
@@ -40,7 +41,6 @@ export function PushPanel({ serial }: { serial: string }) {
 
   useEffect(() => localStorage.setItem('pushForm', JSON.stringify(form)), [form])
   useEffect(() => {
-    if (pkg) localStorage.setItem('pushPkg', pkg)
     setInfo(null)
     if (!pkg) return
     let live = true
@@ -70,7 +70,7 @@ export function PushPanel({ serial }: { serial: string }) {
   return (
     <div className="panel wide pu-panel">
       <div className="log-tools">
-        <PackagePicker serial={serial} value={pkg} onChange={setPkg} placeholder="App nhận thông báo…" style={{ width: 280 }} />
+        <TargetName pkg={pkg} />
         {info && (
           <>
             <span className={`devchip ${info.fcm ? '' : 'dim'}`} title="App có đăng ký nhận push của Firebase (FCM) hay không">{info.fcm ? 'App dùng FCM' : 'Không thấy FCM'}</span>
@@ -148,7 +148,7 @@ export function PushPanel({ serial }: { serial: string }) {
               {busy === 'open' ? <Loader2 size={13} className="spin" /> : <Smartphone size={13} />} Chỉ mô phỏng lúc chạm
             </button>
           </div>
-          {needApp && <div className="sx-need">Chọn app ở phía trên để thông báo biết mở app nào.</div>}
+          {needApp && <div className="sx-need">Mở app cần test trên điện thoại để thông báo biết mở app nào.</div>}
           {res && <div className={`sx-res ${res.ok ? 'ok' : 'bad'}`}>{res.message}</div>}
         </section>
 

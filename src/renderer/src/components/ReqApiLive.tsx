@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AlertTriangle, Check, CircleDot, FlaskConical, Link2, Loader2, Play, Send, Sparkles, Square, X } from 'lucide-react'
 import type { NetCall } from '@shared/automation'
 import type { ReqApi, ReqDoc } from '@shared/reqdoc'
 import { conformIssues, conformance, endpointsOf, parseBody, scenariosOf, suggestPath, type ConformReport, type FieldMap, type ParamCheck, type Scenario } from '@shared/reqapi'
 import { ApiLabModal } from './ApiLabModal'
+import { sayNet, setMocks, setNetAuto, startNet, stopNet, useNet } from '../lib/net'
+import { useTarget } from '../lib/target'
 
 /* ------------------------------------------------------------ capture */
 
@@ -19,74 +21,34 @@ export interface Capture {
   fake: (api: ReqApi, path: string, s: Scenario | null) => Promise<void>
 }
 
-/**
- * Watch the foreground app's API calls while this panel is open (the Mạng / API tab does the
- * same with its own watcher; only one panel is open at a time). Stopping removes any fake answer.
- */
+/** API calls of the app under test (shared with "Mạng / API"), plus the document's error branches. */
 export function useCapture(serial: string): Capture {
-  const [pkg, setPkg] = useState('')
-  const [running, setRunning] = useState(false)
+  const target = useTarget()
+  const net = useNet()
   const [starting, setStarting] = useState(false)
-  const [calls, setCalls] = useState<Map<string, NetCall>>(new Map())
-  const [info, setInfo] = useState('')
-  const [active, setActive] = useState<Capture['active']>(null)
-  const runningRef = useRef(false)
-
-  useEffect(() => {
-    const off1 = window.api.net.onCalls((batch) => {
-      if (!runningRef.current) return
-      setCalls((m) => {
-        const n = new Map(m)
-        for (const c of batch) n.set(c.id, c)
-        if (n.size > 2000) [...n.keys()].slice(0, n.size - 2000).forEach((k) => n.delete(k))
-        return n
-      })
-    })
-    const off2 = window.api.net.onInfo((m) => runningRef.current && setInfo(m))
-    return () => {
-      off1()
-      off2()
-      if (runningRef.current) void window.api.net.stop()
-      runningRef.current = false
-    }
-  }, [])
+  const [scenario, setScenario] = useState<Capture['active']>(null)
+  // Turned off from the app bar, or expired: nothing is being faked any more.
+  const active = net.mocks.length ? scenario : null
 
   const start = async (): Promise<void> => {
+    if (!target.pkg) return sayNet('Mở app cần test trên điện thoại trước')
     setStarting(true)
-    try {
-      const p = (await window.api.apps.foreground(serial)) ?? localStorage.getItem('netPkg') ?? ''
-      if (!p) throw new Error('Không biết app nào đang mở — mở app cần test trên điện thoại trước')
-      setPkg(p)
-      setCalls(new Map())
-      setActive(null)
-      setInfo('Đang theo dõi — thao tác trên app để app gọi API')
-      runningRef.current = true
-      setRunning(true)
-      await window.api.net.start(serial, p)
-    } catch (e) {
-      setInfo((e as Error).message)
-    } finally {
-      setStarting(false)
-    }
+    setNetAuto(true)
+    await startNet(serial, target.pkg).catch((e: Error) => sayNet(e.message))
+    setStarting(false)
   }
   const stop = async (): Promise<void> => {
-    runningRef.current = false
-    setRunning(false)
-    setActive(null)
-    await window.api.net.stop()
-    setInfo('Đã dừng theo dõi (đã gỡ mọi giả lập)')
+    setNetAuto(false)
+    await stopNet()
+    sayNet('Đã dừng theo dõi (đã gỡ mọi giả lập)')
   }
   const fake = async (api: ReqApi, path: string, s: Scenario | null): Promise<void> => {
-    try {
-      await window.api.net.setMocks(s ? [{ ...s.rule, match: path }] : [])
-      setActive(s ? { api: api.id, scenario: s.id, label: s.label, expect: s.expect } : null)
-      setInfo(s ? `Đang giả lập “${s.label}” cho ${path} — thao tác lại trên app (tự hết sau 15 phút)` : 'Đã bỏ giả lập')
-    } catch (e) {
-      setInfo(`Không đặt được giả lập: ${(e as Error).message}`)
-    }
+    await setMocks(s ? [{ ...s.rule, match: path }] : [])
+    setScenario(s ? { api: api.id, scenario: s.id, label: s.label, expect: s.expect } : null)
+    sayNet(s ? `Đang giả lập “${s.label}” cho ${path} — thao tác lại trên app (tự hết sau 15 phút)` : 'Đã bỏ giả lập')
   }
-  const list = useMemo(() => [...calls.values()].sort((a, b) => a.startedAt - b.startedAt), [calls])
-  return { pkg, running, starting, calls: list, info, active, start, stop, fake }
+  const list = useMemo(() => [...net.calls.values()].sort((a, b) => a.startedAt - b.startedAt), [net.calls])
+  return { pkg: net.pkg, running: net.running, starting, calls: list, info: net.info.at(-1) ?? '', active, start, stop, fake }
 }
 
 export function CaptureBar({ cap }: { cap: Capture }) {

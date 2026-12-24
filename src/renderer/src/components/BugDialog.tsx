@@ -21,6 +21,7 @@ export interface BugPreset {
   trail: { at: number; text: string }[]
   title: string
   actual: string
+  expected?: string
 }
 
 export function BugDialog({ serial, onClose, preset }: { serial: string; onClose: () => void; preset?: BugPreset }) {
@@ -30,7 +31,7 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
   const [error, setError] = useState('')
   const [title, setTitle] = useState(preset?.title ?? '')
   const [actual, setActual] = useState(preset?.actual ?? '')
-  const [expected, setExpected] = useState('')
+  const [expected, setExpected] = useState(preset?.expected ?? '')
   const [severity, setSeverity] = useState<Severity>(() => (localStorage.getItem('bugSeverity') as Severity) || 'Trung bình')
   const [pkg, setPkg] = useState('')
   const [saving, setSaving] = useState(false)
@@ -141,8 +142,8 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
                 </span>
                 <span className={`bug-chip ${trail.length ? 'ok' : ''}`}>{trail.length} thao tác gần nhất</span>
                 {snap && (
-                  <span className={`bug-chip ${snap.calls ? 'ok' : ''}`} title={snap.calls ? '' : 'Bật tab Mạng / API cho app này trước khi tái hiện lỗi để kèm cả API'}>
-                    {snap.calls ? `${snap.calls} API/bridge${snap.failedCalls ? ` · ${snap.failedCalls} lỗi` : ''}` : 'Chưa có API (bật tab Mạng / API)'}
+                  <span className={`bug-chip ${snap.calls ? 'ok' : ''}`} title={snap.calls ? '' : 'Chỉ đọc được API của app bản debug, hoặc khi proxy đang bật'}>
+                    {snap.calls ? `${snap.calls} API/bridge${snap.failedCalls ? ` · ${snap.failedCalls} lỗi` : ''}` : 'Không có API (app không gọi, hoặc không phải bản debug)'}
                   </span>
                 )}
                 {snap?.errors ? <span className="bug-chip bad">{snap.errors} lỗi JS/WebView</span> : null}

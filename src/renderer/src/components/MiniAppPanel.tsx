@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppWindow, Bug, Eraser, ExternalLink, Globe, Link, Loader2, Network, Play, Plus, RefreshCw, Timer, X } from 'lucide-react'
 import type { MiniAppInfo, MiniAppList, OpenTiming, WebPage, WebViewProc } from '@shared/miniapp'
-import { PackagePicker } from './PackagePicker'
+import { useTarget } from '../lib/target'
+import { NeedApp, TargetName } from './TargetBar'
 import { ask } from '../lib/dialog'
 
 interface SavedLink {
@@ -109,8 +110,8 @@ function TimingView({ t, name }: { t: OpenTiming; name: string }) {
   )
 }
 
-export function MiniAppPanel({ serial, onWatchNetwork }: { serial: string; onWatchNetwork: (pkg: string) => void }) {
-  const [pkg, setPkg] = useState(() => localStorage.getItem('miniPkg') ?? localStorage.getItem('netPkg') ?? '')
+export function MiniAppPanel({ serial, onWatchNetwork }: { serial: string; onWatchNetwork: () => void }) {
+  const { pkg } = useTarget()
   const [list, setList] = useState<MiniAppList | null>(null)
   const [loading, setLoading] = useState(false)
   const [procs, setProcs] = useState<WebViewProc[]>([])
@@ -128,7 +129,6 @@ export function MiniAppPanel({ serial, onWatchNetwork }: { serial: string; onWat
   // Deep-link template remembered per super-app.
   useEffect(() => {
     if (!pkg) return
-    localStorage.setItem('miniPkg', pkg)
     setTpl(localStorage.getItem(`miniLink:${pkg}`) ?? LINK_TEMPLATES[pkg] ?? '')
   }, [pkg])
   const saveTpl = (v: string): void => {
@@ -254,11 +254,11 @@ export function MiniAppPanel({ serial, onWatchNetwork }: { serial: string; onWat
   return (
     <div className="panel wide mini-panel">
       <div className="log-tools">
-        <PackagePicker serial={serial} value={pkg} onChange={setPkg} placeholder="Chọn super app…" style={{ width: 260 }} />
+        <TargetName pkg={pkg} />
         <button className="iconbtn" disabled={!pkg} onClick={() => void loadApps()} title="Đọc lại danh sách miniapp">
           {loading ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />}
         </button>
-        <button className="iconbtn" disabled={!pkg} onClick={() => onWatchNetwork(pkg)} title="Mở tab Mạng / API để xem API và lệnh bridge của miniapp theo thời gian thực">
+        <button className="iconbtn" disabled={!pkg} onClick={() => onWatchNetwork()} title="Mở tab Mạng / API để xem API và lệnh bridge của miniapp theo thời gian thực">
           <Network size={13} /> Theo dõi API &amp; bridge
         </button>
         <span className="spacer" />
@@ -332,7 +332,7 @@ export function MiniAppPanel({ serial, onWatchNetwork }: { serial: string; onWat
               title="Dùng {appId}, {miniAppId}, {name}. Để trống nếu app không hỗ trợ mở miniapp bằng link."
             />
           </div>
-          {!pkg && <div className="steps-empty">Chọn super app để xem các miniapp nó đã tải.</div>}
+          {!pkg && <NeedApp serial={serial} why="để xem các miniapp nó đã tải" />}
           {list?.note && <div className="steps-empty">{list.note}</div>}
           {apps.length > 0 && (
             <table className="mini-table apps">
