@@ -379,7 +379,7 @@ export const TOPICS: HelpTopic[] = [
       'Mở app cần test trên điện thoại, đăng nhập sẵn bằng tài khoản test.',
       'Kiểm thử › Kiểm tra nhanh, chọn kỹ đến đâu (2, 5 hoặc 15 phút) rồi bấm "Bắt đầu kiểm tra". Để điện thoại yên.',
       'ADB Kit đo thời gian mở app, bấm lần lượt các nút trên từng màn hình, rồi đi lại với cỡ chữ to và với chế độ tối. Crash, API lỗi, RAM, CPU, khung hình giật được ghi trong lúc đó.',
-      'Xong thì cỡ chữ và chế độ sáng tối được trả về như cũ, và hiện kết quả. "Mở báo cáo" để xem đầy đủ ảnh từng màn hình; crash có nút "Báo lỗi" điền sẵn các bước.'
+      'Xong thì cỡ chữ và chế độ sáng tối được trả về như cũ, và hiện kết quả. "Mở báo cáo" để xem đầy đủ ảnh từng màn hình; "Sơ đồ màn hình" để xem nút nào dẫn tới màn nào; crash có nút "Báo lỗi" điền sẵn các bước.'
     ],
     buttons: [
       ['Không bấm thêm các nút', 'Các nút có chữ đăng xuất, xóa, thanh toán, mua, chuyển tiền, gọi… luôn được bỏ qua. Thêm chữ khác ở đây, cách nhau dấu phẩy.'],
@@ -1037,7 +1037,12 @@ export const TOPICS: HelpTopic[] = [
       'Mở khóa điện thoại (và tăng "Thời gian tắt màn hình" nếu chạy lâu). Nên đăng nhập sẵn bằng tài khoản test.',
       'Mở Kiểm thử › Tự khám phá app. Đặt số phút, thêm các chữ không được bấm (nếu có) → "Bắt đầu khám phá".',
       'ADB Kit tự: bấm lần lượt các nút chưa bấm trên mỗi màn (trên xuống dưới), cuộn thử một lần, rồi Back; tự đồng ý hộp thoại xin quyền; app crash thì ghi lại và mở lại app.',
-      'Xong bấm "Mở báo cáo khám phá": số màn, thao tác, crash / ANR (kèm các bước tái hiện từ lúc mở app và stacktrace), lưới ảnh từng màn với "đến từ / dẫn tới" và các vấn đề giao diện tìm thấy.'
+      'Xong bấm "Mở báo cáo khám phá": số màn, thao tác, crash / ANR (kèm các bước tái hiện từ lúc mở app và stacktrace), lưới ảnh từng màn với "đến từ / dẫn tới" và các vấn đề giao diện tìm thấy.',
+      'Bấm "Xem sơ đồ màn hình" để thấy cả app trên một trang, ngay trong ADB Kit: đi từ trái sang phải, mỗi thẻ là một màn, chữ phía trên là nút đã bấm để tới đó. Bấm vào một màn để xem đường đi từ lúc mở app, các điểm đã bấm và vấn đề của màn đó.'
+    ],
+    faq: [
+      ['Gửi sơ đồ cho người khác', 'Trong sơ đồ bấm "Lấy file để gửi", rồi gửi riêng file so-do-man-hinh.html là đủ, người nhận mở bằng trình duyệt: ảnh nhỏ đã nằm trong file. Muốn xem ảnh to thì gửi cả thư mục.'],
+      ['Một màn hiện thành nhiều thẻ', 'ADB Kit nhận ra màn qua chữ và nút trên đó. Nội dung đổi nhiều (vd. danh sách mới tải) thì có thể bị tính là màn khác.']
     ],
     tips: [
       'Không bao giờ bấm các nút có chữ như đăng xuất, xóa, thanh toán, mua, đặt hàng, chuyển tiền, nạp tiền, gọi… Ô nhập chữ không được điền.',

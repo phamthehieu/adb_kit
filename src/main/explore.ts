@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { nativeImage } from 'electron'
 import { PNG } from 'pngjs'
 import { adbBinary, deviceDetails, q, shell } from './adb'
 import { foregroundIn } from './services'
@@ -9,6 +10,8 @@ import { CrashWatcher, type Crash } from './runner'
 import { lintUi } from '../shared/uiLint'
 import type { UiNode } from '../shared/automation'
 import type { UiIssue } from '../shared/devconf'
+import type { MapScreen, MapTap } from '../shared/screenMap'
+import { mapPreview, writeScreenMap } from './screenMapPage'
 
 /**
  * "Tự khám phá app": walks an app without a script — taps every untried button on each screen,
@@ -37,6 +40,8 @@ export interface ExploreProgress {
   current: string
   done: boolean
   html?: string
+  /** The map of the screens. */
+  map?: string
   error?: string
 }
 
@@ -50,6 +55,10 @@ export interface Screen {
   tried: Set<string>
   scrolled: boolean
   out: { label: string; to: number }[]
+  taps: MapTap[]
+  via?: MapScreen['via']
+  thumb: string
+  ratio: number
 }
 
 export interface Found {
@@ -156,10 +165,28 @@ export class Explorer {
     }
   }
 
+  /** Small picture for the map: the full ones of a hundred screens would need a gigabyte of memory. */
+  private thumb(png: Buffer | undefined, ratio: number): string {
+    const img = png && nativeImage.createFromBuffer(png)
+    return !img || img.isEmpty() ? '' : `data:image/jpeg;base64,${img.resize({ width: ratio > 1 ? 380 : 230 }).toJPEG(65).toString('base64')}`
+  }
+
+  private async about(): Promise<string> {
+    const d = await deviceDetails(this.serial).catch(() => null)
+    return `${d ? `${d.manufacturer} ${d.model}, Android ${d.android}` : this.serial} · ${new Date(this.started).toLocaleString('vi-VN')}`
+  }
+
+  /** The screens and how they lead to each other, on a page of its own next to the report. */
+  writeMap(about: string): { file: string; cards: number } | undefined {
+    const screens = [...this.screens.values()].map(({ id, title, activity, shot, thumb, ratio, issues, taps, via }) => ({ id, title, activity, shot, thumb, ratio, issues, taps, via }))
+    return writeScreenMap(this.dir, { pkg: this.pkg, sub: about, screens, crashes: this.found.map((f) => ({ screen: f.screen, summary: f.summary })) })
+  }
+
   async run(): Promise<string> {
     const error = await this.walk()
-    const html = await this.writeReport(error)
-    this.progress('Xong', { done: true, html, error })
+    const map = this.writeMap(await this.about())
+    const html = await this.writeReport(error, map?.cards)
+    this.progress('Xong', { done: true, html, map: map?.file, error })
     return html
   }
 
@@ -178,11 +205,19 @@ export class Explorer {
       await this.launch()
       let prev: Screen | null = null
       let lastLabel = ''
+      let lastKind: 'tap' | 'scroll' | 'back' = 'tap'
+      /** The tap whose result is being looked at. */
+      const lastTap = (): MapTap | undefined => (lastKind === 'tap' ? prev?.taps.at(-1) : undefined)
+      const crashed = async (c: Crash): Promise<void> => {
+        const t = lastTap()
+        if (t) t.end = 'crash'
+        await this.recordCrash(c, prev)
+      }
       let stuck = 0
       let unread = 0
       while (!this.stopped && Date.now() - this.started < this.opts.minutes * 60_000 && this.actions < this.opts.maxActions) {
         if (this.pendingCrash) {
-          await this.recordCrash(this.pendingCrash, prev)
+          await crashed(this.pendingCrash)
           this.pendingCrash = null
           await this.launch()
           prev = null
@@ -199,9 +234,12 @@ export class Explorer {
             await this.tapText(/cho phép|allow|while using|khi dùng/i)
             continue
           }
+          const t = lastTap()
+          if (fg && t && !t.to) t.end = 'left'
           if (++stuck > 3) {
             await this.launch()
             stuck = 0
+            prev = null
           } else await shell(this.serial, 'input keyevent 4')
           await this.wait(1200)
           continue
@@ -238,29 +276,41 @@ export class Explorer {
             issues: lintUi({ nodes: dump.nodes, width: dump.width, height: dump.height, density, image: this.pixels(shot?.png) }),
             tried: new Set(),
             scrolled: false,
-            out: []
+            out: [],
+            taps: [],
+            via: prev && lastLabel ? { from: prev.id, label: lastLabel, kind: lastKind } : undefined,
+            thumb: this.thumb(shot?.png, dump.width / dump.height),
+            ratio: dump.width / dump.height
           }
           this.screens.set(sig, screen)
         }
         if (prev && prev !== screen && lastLabel && !prev.out.some((o) => o.label === lastLabel && o.to === screen!.id)) prev.out.push({ label: lastLabel, to: screen.id })
+        // A crash is known about a second late. One more tap would get the blame for it.
+        if (this.pendingCrash) continue
+        const t = lastTap()
+        if (t && !t.end) t.to ??= screen.id
         prev = screen
 
         const target = this.pick(nodes, screen, dump.nodes)
         if (target) {
           screen.tried.add(target.key)
           lastLabel = target.label
+          lastKind = 'tap'
+          screen.taps.push({ x: target.x, y: target.y, label: target.label })
           this.progress(`Màn ${screen.id}: bấm “${target.label}”`)
           await shell(this.serial, `input tap ${Math.round(target.x * dump.width)} ${Math.round(target.y * dump.height)}`)
           this.trail.push(`Bấm “${target.label}”`)
         } else if (!screen.scrolled) {
           screen.scrolled = true
           lastLabel = 'cuộn xuống'
+          lastKind = 'scroll'
           this.progress(`Màn ${screen.id}: cuộn xuống`)
           const [w, h] = [dump.width, dump.height]
           await shell(this.serial, `input swipe ${Math.round(w / 2)} ${Math.round(h * 0.75)} ${Math.round(w / 2)} ${Math.round(h * 0.3)} 300`)
           this.trail.push('Cuộn xuống')
         } else {
           lastLabel = 'Back'
+          lastKind = 'back'
           this.progress(`Màn ${screen.id}: đã thử hết, quay lại`)
           await shell(this.serial, 'input keyevent 4')
           this.trail.push('Bấm Back')
@@ -268,7 +318,7 @@ export class Explorer {
         this.actions++
         await this.wait(800) // the next look at the screen waits for it to settle anyway
       }
-      if (this.pendingCrash) await this.recordCrash(this.pendingCrash, prev)
+      if (this.pendingCrash) await crashed(this.pendingCrash)
     } catch (e) {
       error = (e as Error).message
     } finally {
@@ -280,7 +330,9 @@ export class Explorer {
   /** Name a tester recognises: the first text on the screen that no other screen is named after. */
   private titleOf(nodes: UiNode[], activity: string): string | undefined {
     const taken = new Set([...this.screens.values()].map((s) => s.title))
-    const texts = nodes.filter((n) => n.text.trim().length > 1).sort((a, b) => a.b[1] - b.b[1]).map((n) => n.text.trim().replace(/\s+/g, ' ').slice(0, 60))
+    // A large header often has its name only as a description.
+    const name = (n: UiNode): string => (n.text || (!n.clickable && n.b[1] < 0.2 && !/Image/.test(n.cls) ? n.desc : '')).trim()
+    const texts = nodes.filter((n) => name(n).length > 1).sort((a, b) => a.b[1] - b.b[1]).map((n) => name(n).replace(/\s+/g, ' ').slice(0, 60))
     return texts.find((t) => !taken.has(t)) ?? texts[0] ?? activity.split('.').pop()
   }
 
@@ -300,7 +352,7 @@ export class Explorer {
       .filter((n) => n.clickable && n.enabled !== false && !/EditText/.test(n.cls))
       .filter((n) => (n.b[2] - n.b[0]) * (n.b[3] - n.b[1]) < 0.6 && n.b[3] > 0.04 && n.b[1] < 0.98)
       .map((n) => {
-        const label = (n.text || n.desc || childText(n) || n.id.split('/').pop() || n.cls).trim().slice(0, 50)
+        const label = (n.text || n.desc || childText(n) || n.id.split('/').pop() || '').trim().slice(0, 50)
         const x = (n.b[0] + n.b[2]) / 2
         const y = (n.b[1] + n.b[3]) / 2
         return { key: label ? `${label}@${Math.round(y * 20)}` : `${n.cls}@${x.toFixed(2)},${y.toFixed(2)}`, label: label || 'phần tử không tên', x, y }
@@ -329,7 +381,7 @@ export class Explorer {
     this.progress(`${c.type.toUpperCase()}: ${c.summary}`)
   }
 
-  private async writeReport(error?: string): Promise<string> {
+  private async writeReport(error?: string, cards?: number): Promise<string> {
     const d = await deviceDetails(this.serial).catch(() => null)
     const screens = [...this.screens.values()]
     const incoming = (id: number): string[] => screens.flatMap((s) => s.out.filter((o) => o.to === id).map((o) => `${s.id}. ${s.title} › “${o.label}”`))
@@ -339,7 +391,7 @@ export class Explorer {
 .cards{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}.card{background:#fff;border:1px solid #e3e6eb;border-radius:10px;padding:10px 16px}.card b{font-size:22px;display:block}.muted{color:#6b7280}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}.sc{background:#fff;border:1px solid #e3e6eb;border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
 .sc img{width:100%;aspect-ratio:9/18;object-fit:cover;object-position:top;background:#000}.sc .b{padding:8px 10px;font-size:12.5px}.sc .t{font-weight:600}.sc ul{margin:4px 0 0;padding-left:16px}
-.bad{color:#d64545}.warn{color:#b7791f}.crash{background:#fff;border:1px solid #f5c2c2;border-radius:10px;padding:12px 16px;margin-bottom:12px;display:flex;gap:16px}.crash img{width:160px;border-radius:8px}
+.bad{color:#d64545}.warn{color:#b7791f}.crash{background:#fff;border:1px solid #f5c2c2;border-radius:10px;padding:12px 16px;margin-bottom:12px;display:flex;gap:16px}.crash img{width:160px;border-radius:8px;align-self:flex-start}
 .crash pre{background:#0f1216;color:#ffb4b4;padding:10px;border-radius:8px;font-size:11.5px;overflow:auto;max-height:220px;white-space:pre-wrap}ol{margin:4px 0;padding-left:20px}</style></head>
 <body><main><h1 style="margin:0">Tự khám phá: ${esc(this.pkg)}</h1>
 <div class="muted">${d ? esc(`${d.manufacturer} ${d.model}, Android ${d.android}`) : esc(this.serial)} · ${new Date(this.started).toLocaleString('vi-VN')} · ${Math.round((Date.now() - this.started) / 1000)} giây${error ? ` · <span class="bad">${esc(error)}</span>` : ''}</div>
@@ -355,9 +407,10 @@ ${
             .join('')}`
         : ''
     }
+${cards ? mapPreview(cards) : ''}
 <h2>Các màn hình (${screens.length})</h2><div class="grid">${screens
       .map(
-        (s) => `<div class="sc">${s.shot ? `<a href="${s.shot}"><img src="${s.shot}" loading="lazy"></a>` : ''}<div class="b"><div class="t">${s.id}. ${esc(s.title)}</div><div class="muted">${esc(s.activity.split('.').pop() ?? '')}</div>
+        (s) => `<div class="sc">${s.shot ? `<a href="${s.shot}"><img src="${s.shot}" loading="lazy"${s.ratio > 1 ? ' style="aspect-ratio:auto"' : ''}></a>` : ''}<div class="b"><div class="t">${s.id}. ${esc(s.title)}</div><div class="muted">${esc(s.activity.split('.').pop() ?? '')}</div>
 ${incoming(s.id).length ? `<div class="muted" style="margin-top:4px">Đến từ: ${incoming(s.id).slice(0, 3).map(esc).join('; ')}</div>` : ''}
 ${s.out.length ? `<div style="margin-top:4px">Dẫn tới: ${s.out.slice(0, 6).map((o) => `“${esc(o.label)}” → ${o.to}`).join(', ')}</div>` : ''}
 ${s.issues.length ? `<ul>${s.issues.slice(0, 4).map((i) => `<li class="${i.level === 'bad' ? 'bad' : 'warn'}">${esc(i.title)}</li>`).join('')}${s.issues.length > 4 ? `<li class="muted">+${s.issues.length - 4} vấn đề khác</li>` : ''}</ul>` : ''}</div></div>`

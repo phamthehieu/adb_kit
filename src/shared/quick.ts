@@ -61,6 +61,8 @@ export interface QuickResult {
   seconds: number
   verdict: 'ok' | 'warn' | 'bad'
   html: string
+  /** The map of the screens. */
+  map?: string
   screens: number
   /** Titles of the screens that were looked at. */
   seen: string[]

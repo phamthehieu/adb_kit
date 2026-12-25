@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bug, Check, Circle, ExternalLink, Loader2, Minus, Play, RotateCcw, Smartphone, Square, TriangleAlert, Zap } from 'lucide-react'
+import { Bug, Check, Circle, ExternalLink, Loader2, Minus, Network, Play, RotateCcw, Smartphone, Square, TriangleAlert, Zap } from 'lucide-react'
 import { differs, perfRemarks, type Presence, type QuickCrash, type QuickDiff, type QuickMultiResult, type QuickPhase, type QuickPhone, type QuickResult } from '@shared/quick'
 import { phoneName } from '@shared/multi'
 import { clearQuick, startQuick, stopQuick, useQuick } from '../lib/quick'
@@ -8,6 +8,7 @@ import { catalog } from '../lib/apps'
 import { useTarget } from '../lib/target'
 import { NeedApp, TargetName } from './TargetBar'
 import { FixNote } from './FixNote'
+import { openScreenMap } from './ScreenMap'
 
 const MINUTES: [number, string][] = [
   [2, 'Lướt qua, khoảng 2 phút'],
@@ -163,6 +164,11 @@ export function QuickPanel({ serial }: { serial: string }) {
             {r.jsErrors.length > 0 && ` · ${r.jsErrors.length} lỗi trong trang web`}
           </span>
           <span className="spacer" />
+          {r.map && (
+            <button className="iconbtn" onClick={() => void openScreenMap(r.map!)} title="Các màn của app và nút nào dẫn tới màn nào">
+              <Network size={13} /> Sơ đồ màn hình
+            </button>
+          )}
           <button className="iconbtn" onClick={() => void window.api.reveal(r.html)}>Mở thư mục</button>
           <button className="iconbtn" onClick={clearQuick}>
             <RotateCcw size={13} /> Kiểm tra lại
@@ -325,6 +331,7 @@ function PhonesResult({ r, pkg }: { r: QuickMultiResult; pkg: string }) {
                 <Bug size={13} /> Báo lỗi
               </button>
             )}
+            {p.result.map && <button className="iconbtn" onClick={() => void openScreenMap(p.result!.map!)}>Sơ đồ</button>}
             <button className="iconbtn" onClick={() => void window.api.openPath(p.result!.html)}>Báo cáo</button>
           </div>
         ) : (

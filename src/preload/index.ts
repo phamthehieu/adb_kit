@@ -210,6 +210,9 @@ const api = {
     runMulti: (serials: string[], suite: Suite, opts: RunOptions): Promise<void> => invoke('suite:run-multi', serials, suite, opts),
     explore: (serial: string, pkg: string, opts: ExploreOptions): Promise<string> => invoke('explore:start', serial, pkg, opts),
     stopExplore: (): Promise<void> => invoke('explore:stop'),
+    /** Address for showing a map file inside the app. */
+    openMap: (file: string): Promise<string> => invoke('map:open', file),
+    lastMap: (pkg: string): Promise<string | null> => invoke('map:last', pkg),
     onExplore: (cb: (p: ExploreProgress) => void) => on('explore:progress', cb),
     stopMulti: (): Promise<void> => invoke('suite:stop-multi'),
     onMulti: (cb: (e: MultiEvent) => void) => on('multi:event', cb),

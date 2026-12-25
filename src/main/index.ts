@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, shell as eShell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, shell as eShell } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve as resolvePath } from 'node:path'
 import { adb, adbBinary, adbPath, adbVersion, deviceDetails, installPlatformTools, listDevices, q, setOwnToolsDir, shell, withNames } from './adb'
@@ -53,6 +53,7 @@ import { writeTrends } from './trends'
 import { appLinks, openActivity } from './applinks'
 import { launchTimed } from './perf'
 import { Explorer, type ExploreOptions } from './explore'
+import { lastMap, MAP_SCHEME, mapAddress, serveMap } from './screenMapPage'
 import { QuickCheck, restoreInterrupted } from './quickcheck'
 import { QuickMulti } from './quickmulti'
 import type { QuickOptions } from '../shared/quick'
@@ -294,6 +295,8 @@ function registerExploreIpc(): void {
     }
   })
   ipcMain.handle('explore:stop', () => explorer?.stop())
+  ipcMain.handle('map:open', (_e, file: string) => mapAddress(file))
+  ipcMain.handle('map:last', (_e, pkg: string) => lastMap(reportsRoot(), pkg))
 
   ipcMain.handle('quick:start', async (_e, serial: string, pkg: string, opts: QuickOptions) => {
     if (runner || suiteRunner || multiRun || explorer || quick) throw new Error('Đang có test khác chạy')
@@ -1247,8 +1250,11 @@ else
     win.focus()
   })
 
+protocol.registerSchemesAsPrivileged([{ scheme: MAP_SCHEME, privileges: { standard: true, secure: true } }])
+
 app.whenReady().then(async () => {
   if (!gotLock) return
+  protocol.handle(MAP_SCHEME, (r) => serveMap(r.url))
   setBaselinesRoot(join(app.getPath('documents'), 'ADB Kit', 'baselines'))
   if (cli) {
     // Headless run (CI / scheduled): no window, exit code tells the result.

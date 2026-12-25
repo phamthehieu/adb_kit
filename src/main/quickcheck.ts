@@ -5,6 +5,7 @@ import { deviceDetails, q, shell } from './adb'
 import { recentCalls, recentErrors } from './bugquick'
 import { getConfig, setConfig } from './devconf'
 import { Explorer, type Screen } from './explore'
+import { mapPreview } from './screenMapPage'
 import { launchTimed } from './perf'
 import { liveReader } from './perflive'
 import { esc } from './report'
@@ -281,6 +282,9 @@ export class QuickCheck {
 
   private async report(r: QuickResult): Promise<string> {
     const d = await deviceDetails(this.serial).catch(() => null)
+    const phone = `${d ? `${d.manufacturer} ${d.model}, Android ${d.android}` : this.serial} · ${new Date(r.at).toLocaleString('vi-VN')}`
+    const map = this.walks.get('walk')?.writeMap(phone)
+    r.map = map?.file
     const dark = this.phases.find((p) => p.id === 'dark')!.label.includes('sáng') ? 'Chế độ sáng' : 'Chế độ tối'
     const where: Partial<Record<QuickPhaseId, string>> = { font: 'Cỡ chữ to', dark }
     const head = { ok: ['Không thấy lỗi rõ ràng', 'ok'], warn: ['Có vài điểm cần xem lại', 'warn'], bad: ['App bị crash', 'bad'] }[r.verdict]
@@ -298,10 +302,10 @@ export class QuickCheck {
 .muted{color:#6b7280}.ok{color:#1d8a4e}.warn{color:#b7791f}.bad{color:#d64545}.box{background:#fff;border:1px solid #e3e6eb;border-radius:10px;padding:14px 18px;margin-top:12px}.verdict{font-size:18px;font-weight:600}
 .cards{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}.card{background:#fff;border:1px solid #e3e6eb;border-radius:10px;padding:10px 16px}.card b{font-size:20px;display:block}
 table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #e3e6eb;border-radius:10px}td{padding:8px 12px;border-top:1px solid #eef0f3;vertical-align:top}tr:first-child td{border-top:0}.tag{background:#eef2ff;color:#3b4fb8;border-radius:6px;padding:1px 7px;font-size:12px}
-.crash{display:flex;gap:16px;border-color:#f5c2c2}.crash img{width:150px;border-radius:8px}pre{background:#0f1216;color:#ffb4b4;padding:10px;border-radius:8px;font-size:11.5px;overflow:auto;max-height:220px;white-space:pre-wrap}ol{margin:4px 0;padding-left:20px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.grid figure{margin:0;background:#fff;border:1px solid #e3e6eb;border-radius:10px;overflow:hidden}.grid img{width:100%;aspect-ratio:9/18;object-fit:cover;object-position:top;display:block;background:#000}.grid figcaption{padding:6px 8px;font-size:12px}</style></head>
+.crash{display:flex;gap:16px;border-color:#f5c2c2}.crash img{width:150px;border-radius:8px}.crash a{flex:none}pre{background:#0f1216;color:#ffb4b4;padding:10px;border-radius:8px;font-size:11.5px;overflow:auto;max-height:220px;white-space:pre-wrap}ol{margin:4px 0;padding-left:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.grid figure{margin:0;background:#fff;border:1px solid #e3e6eb;border-radius:10px;overflow:hidden}.grid img{width:100%;aspect-ratio:9/18;object-fit:cover;object-position:top;display:block;background:#000}.grid .wide img{aspect-ratio:auto}.grid figcaption{padding:6px 8px;font-size:12px}</style></head>
 <body><main><h1>Kiểm tra nhanh: ${esc(r.pkg)}</h1>
-<div class="muted">${d ? esc(`${d.manufacturer} ${d.model}, Android ${d.android}`) : esc(this.serial)} · ${new Date(r.at).toLocaleString('vi-VN')} · ${Math.floor(r.seconds / 60)} phút ${r.seconds % 60} giây${r.stopped ? ' · đã dừng giữa chừng' : ''}</div>
+<div class="muted">${esc(phone)} · ${Math.floor(r.seconds / 60)} phút ${r.seconds % 60} giây${r.stopped ? ' · đã dừng giữa chừng' : ''}</div>
 <div class="box verdict ${head[1]}">${head[0]}</div>
 <div class="cards"><div class="card"><span class="muted">Màn hình đã xem</span><b>${r.screens}</b></div><div class="card"><span class="muted">Crash</span><b class="${r.crashes.length ? 'bad' : 'ok'}">${r.crashes.length}</b></div><div class="card"><span class="muted">Vấn đề giao diện</span><b class="${r.issues.length ? 'warn' : 'ok'}">${r.issues.length}</b></div><div class="card"><span class="muted">API lỗi</span><b class="${r.fails.length ? 'warn' : 'ok'}">${r.fails.length}</b></div>
 ${perf.map(([k, v]) => `<div class="card"><span class="muted">${k}</span><b>${v}</b></div>`).join('')}</div>
@@ -320,9 +324,10 @@ ${
 ${r.fails.length ? `<h2>API lỗi (${r.fails.length})</h2><table>${r.fails.map((f) => `<tr><td class="bad">${esc(f.status)}</td><td>${esc(f.method)} ${esc(f.url)}</td><td>${f.count} lần</td></tr>`).join('')}</table>` : ''}
 ${r.jsErrors.length ? `<h2>Lỗi trong trang web của app (${r.jsErrors.length})</h2><div class="box">${r.jsErrors.slice(0, 20).map((e) => `<div>${esc(e)}</div>`).join('')}</div>` : ''}
 ${r.issues.length ? `<h2>Vấn đề giao diện (${r.issues.length})</h2><table>${r.issues.map(issue).join('')}</table>` : ''}
+${map ? mapPreview(map.cards) : ''}
 ${[...this.walks.entries()]
   .filter(([, x]) => x.screens.size)
-  .map(([id, x]) => `<h2>${id === 'walk' ? 'Các màn hình' : where[id]} (${x.screens.size})</h2><div class="grid">${[...x.screens.values()].map((s) => `<figure>${img(s.shot)}<figcaption>${esc(s.title)}</figcaption></figure>`).join('')}</div>`)
+  .map(([id, x]) => `<h2>${id === 'walk' ? 'Các màn hình' : where[id]} (${x.screens.size})</h2><div class="grid">${[...x.screens.values()].map((s) => `<figure${s.ratio > 1 ? ' class="wide"' : ''}>${img(s.shot)}<figcaption>${esc(s.title)}</figcaption></figure>`).join('')}</div>`)
   .join('')}
 <p class="muted">Kiểm tra tự động, để biết chỗ nào cần xem kỹ: không thay cho test theo nghiệp vụ. Không bấm các nút như đăng xuất, xóa, thanh toán, mua, chuyển tiền, gọi; không điền ô nhập chữ, nên các màn hình sau đăng nhập chỉ được xem nếu app đã đăng nhập sẵn.</p>
 </main></body></html>`

@@ -247,6 +247,7 @@ Lưu ý:
   - Cách chạy: mở app, đọc từng màn (nhận diện màn bằng chữ ký id + chữ, bỏ qua số), bấm lần lượt các nút chưa bấm, cuộn thử một lần, rồi Back. Tự đồng ý hộp thoại xin quyền, mở lại app khi bị văng ra, và dừng nếu máy khóa màn hình.
   - **Không bao giờ bấm** nút đăng xuất, xóa, thanh toán, mua, chuyển tiền, gọi…; người dùng có thể thêm từ cấm riêng.
   - Kết quả `kham-pha.html`: ảnh từng màn, quan hệ "đến từ / dẫn tới", vấn đề giao diện (luật Soát UI), và crash / ANR kèm các bước tái hiện từ lúc mở app.
+  - Sơ đồ `so-do-man-hinh.html` (có cả trong Kiểm tra nhanh): mỗi màn là một thẻ, nối theo nút đã bấm. Bấm vào thẻ để xem đường đi từ lúc mở app, điểm đã bấm (sang màn khác, không đổi màn, ra ngoài app, crash) và vấn đề giao diện. Xem ngay trong ADB Kit; ảnh nhỏ nằm trong file nên gửi riêng file này, người khác mở bằng trình duyệt vẫn xem được.
 - **Ghi API rồi phát lại** (tab Mạng / API):
   - "Phát lại N" biến các phản hồi vừa ghi thành giả lập (cùng status và body, đường dẫn dài được ưu tiên). "Giữ phản hồi này" chỉ cố định một API.
   - "Lưu bộ… / Mở bộ…" lưu và mở file `.mock.json`, sửa tay được.
@@ -425,6 +426,7 @@ Sau khi tạo báo cáo lỗi (F8), bấm **Tạo ticket Jira**: ADB Kit tạo t
 | `src/main/multirun.ts` | chạy bộ test trên nhiều máy + bảng tổng hợp |
 | `src/main/compare.ts` | so sánh 2 lần chạy (so-sanh.html) |
 | `src/main/explore.ts` | tự khám phá app (kham-pha.html) |
+| `src/shared/screenMap.ts`, `src/main/screenMapPage.ts`, `src/renderer/src/components/ScreenMap.tsx` | sơ đồ màn hình: xếp thẻ, trang so-do-man-hinh.html, khung xem trong app |
 | `src/main/quickcheck.ts`, `src/shared/quick.ts`, `src/renderer/src/components/QuickPanel.tsx` | Kiểm tra nhanh: các chặng, trả máy về như cũ, gom kết quả, báo cáo |
 | `src/shared/explain.ts`, `src/renderer/src/components/FixNote.tsx` | lỗi thô → lời dễ hiểu + nút sửa |
 | `src/shared/safecall.ts` | che đăng nhập, mật khẩu trong lời gọi API trước khi ghi ra tệp |

@@ -1933,6 +1933,7 @@ body.resizing-y, body.resizing-y * { cursor: row-resize !important; user-select:
 .qk-phases svg { flex: none; width: 14px; }
 .qk-verdict { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid #2f6b4b; background: #10251b; }
 .qk-verdict > svg { flex: none; color: var(--accent); }
+.qk-verdict > .iconbtn { flex: none; white-space: nowrap; }
 .qk-verdict.warn, .qk-verdict.bad { border-color: #5a4620; background: #241c0e; }
 .qk-verdict.warn > svg { color: var(--warn); }
 .qk-verdict.bad { border-color: #6b2f2f; background: #251212; }
@@ -1995,3 +1996,12 @@ body.resizing-y, body.resizing-y * { cursor: row-resize !important; user-select:
 .apilab-subbar { flex-wrap: wrap; }
 .apilab-more { left: auto; right: 0; }
 .status-line:has(.fixnote button) { height: auto; min-height: 32px; overflow: visible; }
+
+/* ------------------------------------------------ Sơ đồ màn hình */
+.smap { position: fixed; inset: 0; z-index: 110; display: flex; flex-direction: column; background: var(--bg); }
+.smap-head { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--bg-1); }
+.smap-head > svg { color: var(--accent); flex: none; }
+.smap-head > .spacer { flex: 1; }
+.smap-head > .iconbtn { flex: none; }
+.smap-head > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.smap iframe { flex: 1; width: 100%; min-height: 0; border: 0; }

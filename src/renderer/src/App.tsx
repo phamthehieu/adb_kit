@@ -37,6 +37,7 @@ import { QuickPanel } from './components/QuickPanel'
 import { DeskPanel } from './components/DeskPanel'
 import { Launchpad } from './components/Launchpad'
 import { ask, DialogHost, tell } from './lib/dialog'
+import { ScreenMapHost } from './components/ScreenMap'
 import { withTransition } from './lib/motion'
 import { ToolBar } from './components/ToolBar'
 import { TargetBar } from './components/TargetBar'
@@ -581,6 +582,7 @@ export function App() {
         )}
       </div>
 
+      <ScreenMapHost />
       <DialogHost />
 
       {tour && (
