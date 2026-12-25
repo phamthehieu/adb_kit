@@ -23,6 +23,7 @@ npm run dist       # đóng gói installer Windows (electron-builder)
 - **Windows (bộ cài) và Linux AppImage:** bấm để tải, tải xong bấm **Cài bản x.y.z** — app hỏi xác nhận rồi đóng, cài và tự mở lại. **macOS và bản `.deb`:** nút chỉ mở trang tải (bản Mac chưa ký số nên không tự thay được).
 - Kiểm tra tay: nút cài đặt (bánh răng) › **Kiểm tra bản mới**, cạnh số phiên bản đang dùng.
 - Để các máy đã cài nhận được bản mới, release phải có file `latest.yml` / `latest-mac.yml` / `latest-linux.yml` (workflow `release.yml` tự tải lên khi đẩy tag `v*`). `npm run dist*` chỉ đóng gói, không tự đăng release.
+- **Số phiên bản tự tăng:** mỗi lần chạy `npm run dist*` trên máy mình, số cuối tăng 1 (0.11.0 → 0.11.1) trong `package.json` và `package-lock.json` (`build/bump.cjs`), nhớ commit hai file này. Muốn tăng số giữa: `npm version minor --no-git-tag-version` trước khi build. Trên GitHub Actions số được giữ nguyên, nên tag `v*` phải trùng số trong `package.json`.
 
 ## Build cho macOS
 
@@ -32,6 +33,7 @@ File `.dmg` chỉ build được **trên máy Mac** (hoặc runner `macos-latest
 # trên Mac, cần Node 22+
 git clone https://github.com/phamthehieu/adb_kit.git && cd adb_kit
 npm ci
+npm run dist:local        # chỉ ra app cho máy Mac chip Apple này: dist/mac-arm64/ADB Kit.app
 npm run dist:mac          # ra dist/ADB Kit-<version>-arm64.dmg và -x64.dmg (+ .zip)
 ```
 
