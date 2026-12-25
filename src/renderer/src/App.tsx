@@ -237,6 +237,7 @@ export function App() {
     if (!active || !ready) return
     // A quick check that was cut off (cable out, ADB Kit closed) left big text or dark mode on.
     void window.api.quick.restore(active).then((done) => done && setStatus({ text: 'Đã trả cỡ chữ và chế độ sáng tối về như trước lần kiểm tra nhanh bị ngắt' }, active), () => {})
+    void window.api.board.restore(active).then((done) => done && setStatus({ text: 'Đã trả màn hình điện thoại về cỡ cũ sau lần chụp nhiều cỡ bị ngắt' }, active), () => {})
     return watchTarget(active)
   }, [active, ready])
   useEffect(() => {

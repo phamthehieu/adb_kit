@@ -1,8 +1,9 @@
 import { app } from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { adbBinary, shell } from './adb'
-import { DEVICE_PRESETS, type DevicePreset, type MatrixItem } from '../shared/formfactors'
+import { shell } from './adb'
+import { DEVICE_PRESETS } from '../shared/formfactors'
+import { fitPanel, parseDisplay } from '../shared/sizeBoard'
 
 const ALL_CUTOUTS = [
   'com.android.internal.display.cutout.emulation.tall',
@@ -35,7 +36,7 @@ function saveOriginals(data: Record<string, OriginalDeviceState>): void {
   }
 }
 
-async function recordOriginalIfNeeded(serial: string): Promise<OriginalDeviceState> {
+export async function recordOriginalIfNeeded(serial: string): Promise<OriginalDeviceState> {
   const all = loadOriginals()
   if (all[serial]) return all[serial]
 
@@ -55,9 +56,7 @@ async function recordOriginalIfNeeded(serial: string): Promise<OriginalDeviceSta
   return state
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
-
-async function clearCutouts(serial: string): Promise<void> {
+export async function clearCutouts(serial: string): Promise<void> {
   const cmds = ALL_CUTOUTS.map((c) => `cmd overlay disable ${c}`).join('; ')
   await shell(serial, cmds).catch(() => {})
 }
@@ -95,9 +94,12 @@ export async function applyFormFactor(serial: string, presetId: string): Promise
 
   if (preset.width && preset.height) {
     await clearCutouts(serial)
-    await shell(serial, `wm size ${preset.width}x${preset.height}`)
+    // Android refuses more than twice the panel: a small phone shows a tablet with fewer pixels, same dp.
+    const panel = parseDisplay((await shell(serial, 'wm size')).stdout, '').panel
+    const fit = fitPanel({ width: preset.width, height: preset.height, density: preset.density ?? 420 }, panel)
+    await shell(serial, `wm size ${fit.width}x${fit.height}`)
     if (preset.density) {
-      await shell(serial, `wm density ${preset.density}`)
+      await shell(serial, `wm density ${fit.density}`)
     }
     return { ok: true, message: `Đã áp dụng ${preset.name} (${preset.width}×${preset.height})` }
   }
@@ -145,68 +147,3 @@ export async function fitPhoneToFigma(
     message: `Đã đổi màn hình máy sang ${widthDp}×${heightDp} dp (${widthPx}×${heightPx} px) khớp theo Figma!`
   }
 }
-
-export async function scanMatrix(
-  serial: string,
-  onProgress?: (step: number, total: number, name: string) => void
-): Promise<MatrixItem[]> {
-  const orig = await recordOriginalIfNeeded(serial)
-
-  // 4 representative presets for quick matrix scanning:
-  const presetsToScan: DevicePreset[] = [
-    DEVICE_PRESETS.find((p) => p.id === 'zfold_unfolded')!,
-    DEVICE_PRESETS.find((p) => p.id === 'zfold_folded')!,
-    DEVICE_PRESETS.find((p) => p.id === 'tab_11')!,
-    DEVICE_PRESETS.find((p) => p.id === 'cutout_tall')!
-  ].filter(Boolean)
-
-  const results: MatrixItem[] = []
-
-  try {
-    for (let i = 0; i < presetsToScan.length; i++) {
-      const p = presetsToScan[i]
-      onProgress?.(i + 1, presetsToScan.length, p.name)
-
-      if (p.cutout) {
-        await clearCutouts(serial)
-        await shell(serial, 'wm size reset')
-        if (orig.density) await shell(serial, `wm density ${orig.density}`)
-        await shell(serial, `cmd overlay enable ${p.cutout}`)
-      } else if (p.width && p.height) {
-        await clearCutouts(serial)
-        await shell(serial, `wm size ${p.width}x${p.height}`)
-        if (p.density) await shell(serial, `wm density ${p.density}`)
-      }
-
-      // Allow WindowManager and app layout to settle
-      await sleep(500)
-
-      // Screencap
-      const buf = await adbBinary(['-s', serial, 'exec-out', 'screencap', '-p'], 15_000)
-      const base64 = buf.toString('base64')
-
-      const w = p.width ?? 1080
-      const h = p.height ?? 2400
-      const dens = p.density ?? orig.density ?? 420
-      const dpW = Math.round((w * 160) / dens)
-      const dpH = Math.round((h * 160) / dens)
-
-      results.push({
-        id: p.id,
-        name: p.name,
-        desc: p.desc,
-        width: w,
-        height: h,
-        dpWidth: dpW,
-        dpHeight: dpH,
-        dataUrl: `data:image/png;base64,${base64}`
-      })
-    }
-  } finally {
-    // ALWAYS restore physical display settings
-    await resetFormFactor(serial)
-  }
-
-  return results
-}
-

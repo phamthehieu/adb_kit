@@ -945,14 +945,17 @@ export const TOPICS: HelpTopic[] = [
     summary: 'Chế độ tối, cỡ chữ, kích thước hiển thị; tự tìm lỗi giao diện',
     when: ['Kiểm tra app với người dùng để chữ to / chế độ tối.', 'Soát nhanh lỗi giao diện trước khi báo cáo.'],
     steps: [
-      'Mở mục Soát giao diện. Panel có ba tab: "Soát giao diện" (mở sẵn), "Cấu hình máy" và "Vị trí GPS".',
+      'Mở mục Soát giao diện. Panel có bốn tab: "Soát giao diện" (mở sẵn), "Đa màn hình & Máy gập", "Cấu hình máy" và "Vị trí GPS".',
       'Soát giao diện: mở màn cần kiểm tra trên điện thoại → bấm "Soát". Danh sách vấn đề hiện ra, lỗi nặng chấm đỏ.',
       'Cấu hình máy: bấm để đổi ngay (chữ to, chế độ tối…). Khi có thay đổi, nút "Khôi phục (N)" hiện ra.',
       'Rê chuột / bấm vào từng mục để khoanh phần tử trên màn hình điện thoại.',
       'Bấm các nhãn phía trên danh sách để lọc theo loại.',
+      'Xem nhiều cỡ màn hình: mở màn cần xem trên điện thoại, vào tab "Đa màn hình & Máy gập" → "Xem nhiều cỡ cùng lúc". Điện thoại đổi qua từng cỡ để chụp rồi tự về cỡ cũ; các ảnh nằm cạnh nhau trên một sơ đồ.',
       'Test xong bấm "Khôi phục" để máy về như cũ.'
     ],
     buttons: [
+      ['Chụp thêm màn đang mở', 'Mở màn khác của app rồi bấm: sơ đồ có thêm một hàng.'],
+      ['Dùng cỡ này', 'Đổi điện thoại sang cỡ đó để bấm và dùng app. Xong bấm "Khôi phục màn hình gốc".'],
       ['Chế độ tối', 'Sáng / Tối. Máy Samsung khóa thiết lập này: app mở trang Cài đặt để bạn bật tay.'],
       ['Cỡ chữ', '0.85× – 2×. Người lớn tuổi hay để 1.3× trở lên.'],
       ['Kích thước hiển thị', 'Thu nhỏ / phóng to toàn bộ giao diện.'],
@@ -972,6 +975,8 @@ export const TOPICS: HelpTopic[] = [
     faq: [
       ['"Màn hình đang là giao diện hệ thống"', 'Đang ở màn khóa / thanh thông báo — mở app rồi soát lại.'],
       ['Báo lỗi nhưng nhìn thấy ổn', 'Đây là kiểm tra tự động theo kinh nghiệm; xem lại bằng mắt trước khi báo lỗi.'],
+      ['Bấm trực tiếp trên nhiều cỡ cùng lúc', 'Một điện thoại chỉ chạy được một cỡ tại một thời điểm, nên sơ đồ là ảnh chụp. Có nhiều máy thì cho mỗi máy "Thử" một cỡ rồi bấm "Xem cả N máy" ở thanh trên cùng.'],
+      ['"App có thể đã sang màn khác"', 'Một số app mở lại từ đầu khi cỡ màn hình đổi, nên ảnh ở cỡ đó không phải màn bạn đang xem. Bấm "Dùng cỡ này" rồi tự mở lại màn cần xem.'],
       ['Quên khôi phục rồi tắt app', 'Mở lại ADB Kit, mục Soát giao diện vẫn còn nút Khôi phục (giá trị gốc được lưu theo từng máy).']
     ],
     tour: [

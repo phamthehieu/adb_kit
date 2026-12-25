@@ -330,7 +330,9 @@ Rê chuột hoặc bấm vào từng mục để khoanh phần tử trên màn h
 
 **Đa màn hình & Máy gập** (tab Soát UI):
 - Ảo hóa kích thước màn hình gập (**Galaxy Z Fold** Mở 1812×2176 và Gập 904×2316; **Galaxy Z Flip** 1080×2640), **Tablet** 11" và 8.4", phone siêu dài 21:9, và các kiểu **khuyết đỉnh** (tai thỏ sâu, camera nốt ruồi giữa/góc, màn hình thác nước) ngay trên máy thật mà **không cần cài máy ảo nặng**.
-- Nút **"⚡ Quét ma trận 4 màn hình"**: tự động biến hình màn hình qua Z Fold Mở, Z Fold Gập, Tablet và Tai thỏ trong 10 giây, chụp ảnh từng màn hình và xuất **Gallery so sánh Responsive** có kèm modal phóng to để soi chi tiết.
+- Nút **"Xem nhiều cỡ cùng lúc"**: chụp màn đang mở ở cỡ thật của máy và 7 cỡ khác, xếp thành **sơ đồ** theo nhóm (điện thoại, máy gập, máy tính bảng), vẽ cùng tỷ lệ dp. Mở màn khác rồi "Chụp thêm màn đang mở" để thêm hàng. Mỗi cỡ được soát chữ bị cắt, tràn, đè nhau, và chỉ báo những chỗ mà cỡ thật của máy không bị. "Dùng cỡ này" đổi điện thoại sang cỡ đó để bấm; "Lấy file để gửi" lưu `nhieu-co-man-hinh.html`.
+- Một máy chỉ chạy được một cỡ tại một thời điểm, nên sơ đồ là ảnh chụp lần lượt. Muốn bấm trực tiếp trên nhiều cỡ: cắm nhiều máy, mỗi máy "Thử" một cỡ, rồi bấm "Xem cả N máy".
+- Chụp xong, bấm Dừng hoặc tắt ADB Kit giữa chừng thì điện thoại được trả về cỡ cũ; rút cáp giữa chừng thì trả lại ở lần cắm sau. Máy có màn hình ít điểm ảnh được hạ cả điểm ảnh lẫn mật độ để giữ đúng dp (Android không cho đặt quá 2 lần cỡ thật).
 - Tự động ghi nhớ kích thước và mật độ vật lý gốc của máy, có nút **Khôi phục màn hình gốc** an toàn.
 
 ## Báo lỗi nhanh (F8)
@@ -426,6 +428,7 @@ Sau khi tạo báo cáo lỗi (F8), bấm **Tạo ticket Jira**: ADB Kit tạo t
 | `src/main/multirun.ts` | chạy bộ test trên nhiều máy + bảng tổng hợp |
 | `src/main/compare.ts` | so sánh 2 lần chạy (so-sanh.html) |
 | `src/main/explore.ts` | tự khám phá app (kham-pha.html) |
+| `src/shared/sizeBoard.ts`, `src/main/sizeBoard.ts`, `src/renderer/src/components/SizeBoard.tsx` | sơ đồ nhiều cỡ màn hình: chụp từng cỡ, trả máy về cỡ cũ, so lỗi bố cục, file nhieu-co-man-hinh.html |
 | `src/shared/screenMap.ts`, `src/main/screenMapPage.ts`, `src/renderer/src/components/ScreenMap.tsx` | sơ đồ màn hình: xếp thẻ, trang so-do-man-hinh.html, khung xem trong app |
 | `src/main/quickcheck.ts`, `src/shared/quick.ts`, `src/renderer/src/components/QuickPanel.tsx` | Kiểm tra nhanh: các chặng, trả máy về như cũ, gom kết quả, báo cáo |
 | `src/shared/explain.ts`, `src/renderer/src/components/FixNote.tsx` | lỗi thô → lời dễ hiểu + nút sửa |

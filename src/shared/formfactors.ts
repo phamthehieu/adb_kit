@@ -120,17 +120,6 @@ export const DEVICE_PRESETS: DevicePreset[] = [
   }
 ]
 
-export interface MatrixItem {
-  id: string
-  name: string
-  desc: string
-  width: number
-  height: number
-  dpWidth: number
-  dpHeight: number
-  dataUrl: string
-}
-
 export interface FormFactorState {
   currentPresetId: string | null
   isCustom: boolean

@@ -60,7 +60,9 @@ import type { QuickOptions } from '../shared/quick'
 import { fillLogin } from './login'
 import type { JiraConf } from '../shared/jira'
 import { cutNetwork, getConfig, restoreConfig, setAppLocale, setConfig } from './devconf'
-import { applyFormFactor, fitPhoneToFigma, getAvailableCutouts, resetFormFactor, scanMatrix } from './formfactors'
+import { applyFormFactor, fitPhoneToFigma, getAvailableCutouts, resetFormFactor } from './formfactors'
+import { restoreSize, saveBoard, SizeRun } from './sizeBoard'
+import type { BoardRow } from '../shared/sizeBoard'
 import { clearAllLocations, clearLocation, gpsActive, moveRoute, searchPlace, setLocation, setupMapRequests } from './gps'
 import type { ConfKey } from '../shared/devconf'
 import { parseCsv, type FreshMode, type FreshPerms, type MockRule, type NetCall, type NetProfile, type RunOptions, type Script, type Suite } from '../shared/automation'
@@ -282,6 +284,7 @@ function registerScriptIpc(): void {
 let multiRun: MultiRun | null = null
 let explorer: Explorer | null = null
 let quick: QuickCheck | QuickMulti | null = null
+let sizeRun: SizeRun | null = null
 
 function registerExploreIpc(): void {
   ipcMain.handle('explore:start', async (_e, serial: string, pkg: string, opts: ExploreOptions) => {
@@ -726,7 +729,22 @@ function registerDevConfIpc(): void {
   setupMapRequests()
   ipcMain.handle('matrix:apply', (_e, serial: string, presetId: string) => applyFormFactor(serial, presetId))
   ipcMain.handle('matrix:reset', (_e, serial: string) => resetFormFactor(serial))
-  ipcMain.handle('matrix:scan', (_e, serial: string) => scanMatrix(serial))
+  ipcMain.handle('board:shoot', async (_e, serial: string, ids: string[]) => {
+    if (runner || suiteRunner || multiRun || explorer || quick || sizeRun) throw new Error('Đang có test khác chạy')
+    const r = new SizeRun(serial, ids, (ev) => send('board:event', ev))
+    sizeRun = r
+    try {
+      await r.run()
+    } finally {
+      if (sizeRun === r) sizeRun = null
+    }
+  })
+  ipcMain.handle('board:stop', () => sizeRun?.stop())
+  ipcMain.handle('board:restore', (_e, serial: string) => restoreSize(serial))
+  ipcMain.handle('board:save', (_e, rows: BoardRow[], about: string) => {
+    const file = saveBoard(reportsRoot(), rows, about)
+    eShell.showItemInFolder(file)
+  })
   ipcMain.handle('matrix:cutouts', (_e, serial: string) => getAvailableCutouts(serial))
   // Never leave a fake location behind when ADB Kit closes.
   app.on('before-quit', () => void clearAllLocations())
@@ -1271,11 +1289,11 @@ let quitCleaned = false
 app.on('before-quit', (e) => {
   // Give the phone its settings back (and sleep it if asked) before the process exits.
   const toEnd = mirrors.serials().filter((s) => !isIos(s)).filter((s) => touchesOn.has(s) || mirrors.options(s)?.powerOffOnClose)
-  if (!quitCleaned && (toEnd.length || proxyStatus() || deskStatus())) {
+  if (!quitCleaned && (toEnd.length || sizeRun || proxyStatus() || deskStatus())) {
     e.preventDefault()
     quitCleaned = true
     // The phone must not keep a proxy that dies with this process.
-    void Promise.allSettled([...toEnd.map(endMirror), stopPhoneProxy(), stopDesk('quit')]).finally(() => app.quit())
+    void Promise.allSettled([...toEnd.map(endMirror), sizeRun?.end(), stopPhoneProxy(), stopDesk('quit')]).finally(() => app.quit())
     return
   }
   runner?.stop()

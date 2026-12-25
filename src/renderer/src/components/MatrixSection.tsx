@@ -1,30 +1,20 @@
 import { FixNote } from './FixNote'
 import { useEffect, useState } from 'react'
 import { autoStore } from '../lib/automation'
-import {
-  DEVICE_PRESETS,
-  type DevicePreset,
-  type MatrixItem
-} from '@shared/formfactors'
-import {
-  Camera,
-  CheckCircle2,
-  Expand,
-  FoldHorizontal,
-  Loader2,
-  RotateCcw,
-  Smartphone,
-  Tablet,
-  Wand2,
-  X
-} from 'lucide-react'
+import { DEVICE_PRESETS, type DevicePreset } from '@shared/formfactors'
+import { Camera, CheckCircle2, FoldHorizontal, Loader2, Network, RotateCcw, Smartphone, Tablet } from 'lucide-react'
+import { boardStore, openBoard, setTrying, shootBoard, SizeBoard } from './SizeBoard'
+import { useStore } from '../lib/store'
 
 export function MatrixSection({ serial }: { serial: string }) {
-  const [activePreset, setActivePreset] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
+  const [working, setBusy] = useState<string | null>(null)
+  const board = useStore(boardStore)
+  // Pictures may still be stopping after the board was closed.
+  const busy = working ?? (board.busy ? 'board' : null)
+  const activePreset = board.trying[serial] ?? null
+  const setActivePreset = (id: string | null): void => setTrying(serial, id)
+  const rows = board.rows.filter((r) => r.serial === serial).length
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null)
-  const [matrixResults, setMatrixResults] = useState<MatrixItem[] | null>(null)
-  const [modalItem, setModalItem] = useState<MatrixItem | null>(null)
   const [supportedCutouts, setSupportedCutouts] = useState<string[]>([])
 
   useEffect(() => {
@@ -68,21 +58,6 @@ export function MatrixSection({ serial }: { serial: string }) {
     }
   }
 
-  const scan = async (): Promise<void> => {
-    setBusy('scan')
-    setNote(null)
-    try {
-      const items = await window.api.matrix.scan(serial)
-      setMatrixResults(items)
-      setActivePreset(null)
-      setNote({ text: `Đã quét ma trận thành công (${items.length} kích thước)!` })
-    } catch (e) {
-      setNote({ text: (e as Error).message, bad: true })
-    } finally {
-      setBusy(null)
-    }
-  }
-
   const foldables = DEVICE_PRESETS.filter((p) => p.category === 'foldable')
   const tablets = DEVICE_PRESETS.filter((p) => p.category === 'tablet')
   const phones = DEVICE_PRESETS.filter((p) => p.category === 'phone')
@@ -92,9 +67,9 @@ export function MatrixSection({ serial }: { serial: string }) {
     <div className="matrix-section">
       <div className="matrix-head">
         <div>
-          <b>Ma trận Đa màn hình & Thiết bị gập</b>
+          <b>App trên nhiều cỡ màn hình</b>
           <div className="muted text-xs">
-            Ảo hóa kích thước màn hình gập, tablet, camera tai thỏ trực tiếp trên máy thật mà không cần cài máy ảo nặng.
+            Mở màn cần xem trên điện thoại, rồi xem nó ở nhiều cỡ cạnh nhau trên một sơ đồ. Hoặc bấm Thử để dùng app ở một cỡ.
           </div>
         </div>
         <div className="matrix-actions">
@@ -103,48 +78,23 @@ export function MatrixSection({ serial }: { serial: string }) {
               <RotateCcw size={13} /> Khôi phục màn hình gốc
             </button>
           )}
+          {rows > 0 && (
+            <button className="iconbtn" onClick={openBoard} title="Mở lại các màn đã chụp">
+              <Network size={13} /> Mở sơ đồ ({rows} màn)
+            </button>
+          )}
           <button
             className="iconbtn primary"
             disabled={!!busy}
-            onClick={() => void scan()}
-            title="Tự động biến đổi màn hình qua Z Fold Mở, Z Fold Gập, Tablet, Tai thỏ và chụp ảnh so sánh"
+            onClick={() => void shootBoard(serial)}
+            title="Chụp màn đang mở ở nhiều cỡ màn hình rồi xếp cạnh nhau trên một sơ đồ. Xong thì điện thoại về cỡ cũ."
           >
-            {busy === 'scan' ? <Loader2 size={13} className="spin" /> : <Wand2 size={13} />}
-            {busy === 'scan' ? 'Đang quét ma trận…' : '⚡ Quét ma trận 4 màn hình'}
+            <Network size={13} /> {rows > 0 ? 'Chụp thêm màn đang mở' : 'Xem nhiều cỡ cùng lúc'}
           </button>
         </div>
       </div>
 
       {note && <div className={`ck-note ${note.bad ? 'bad' : ''}`}>{note.bad ? <FixNote text={note.text} /> : note.text}</div>}
-
-      {/* Kết quả quét ma trận */}
-      {matrixResults && matrixResults.length > 0 && (
-        <div className="matrix-gallery-box">
-          <div className="matrix-gallery-header">
-            <b>Kết quả quét ma trận giao diện ({matrixResults.length} màn hình)</b>
-            <span className="muted text-xs">Bấm vào từng ảnh để phóng to và soi chi tiết</span>
-          </div>
-          <div className="matrix-gallery-grid">
-            {matrixResults.map((item) => (
-              <div key={item.id} className="matrix-card" onClick={() => setModalItem(item)}>
-                <div className="matrix-card-thumb">
-                  <img src={item.dataUrl} alt={item.name} />
-                  <div className="matrix-card-overlay">
-                    <Expand size={16} /> Phóng to
-                  </div>
-                </div>
-                <div className="matrix-card-info">
-                  <div className="matrix-card-title">{item.name}</div>
-                  <div className="matrix-card-spec">
-                    {item.width}×{item.height} ({item.dpWidth}×{item.dpHeight} dp)
-                  </div>
-                  <div className="matrix-card-desc">{item.desc}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Danh mục Preset */}
       <div className="matrix-groups">
@@ -268,28 +218,13 @@ export function MatrixSection({ serial }: { serial: string }) {
         </div>
       </div>
 
-      {/* Lightbox Modal để soi ảnh toàn màn hình */}
-      {modalItem && (
-        <div className="matrix-modal-backdrop" onClick={() => setModalItem(null)}>
-          <div className="matrix-modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="matrix-modal-header">
-              <div>
-                <b>{modalItem.name}</b> —{' '}
-                <span className="muted">
-                  {modalItem.width}×{modalItem.height} px ({modalItem.dpWidth}×{modalItem.dpHeight} dp)
-                </span>
-              </div>
-              <button className="iconbtn ghost" onClick={() => setModalItem(null)}>
-                <X size={16} />
-              </button>
-            </div>
-            <div className="matrix-modal-body">
-              <img src={modalItem.dataUrl} alt={modalItem.name} />
-            </div>
-          </div>
-        </div>
-      )}
+      <SizeBoard
+        serial={serial}
+        onUse={(id) => {
+          const p = DEVICE_PRESETS.find((x) => x.id === id)
+          void (p ? apply(p) : reset())
+        }}
+      />
     </div>
   )
 }
-

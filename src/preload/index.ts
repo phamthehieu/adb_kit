@@ -47,7 +47,7 @@ import type { QuickMultiResult, QuickOptions, QuickPhone, QuickProgress, QuickRe
 import type { ReqCase, ReqDoc, ReqDocInfo, ScreenScan } from '../shared/reqdoc'
 import { cleanError } from '../shared/explain'
 import type { ApiProbeRun, ApiRequest, ApiResponse, SavedApiItem } from '../shared/apilab'
-import type { MatrixItem } from '../shared/formfactors'
+import type { BoardEvent, BoardRow } from '../shared/sizeBoard'
 
 export interface CrashEvent {
   serial: string
@@ -333,8 +333,16 @@ const api = {
   matrix: {
     apply: (serial: string, presetId: string): Promise<{ ok: boolean; message: string }> => invoke('matrix:apply', serial, presetId),
     reset: (serial: string): Promise<{ ok: boolean; message: string }> => invoke('matrix:reset', serial),
-    scan: (serial: string): Promise<MatrixItem[]> => invoke('matrix:scan', serial),
     cutouts: (serial: string): Promise<string[]> => invoke('matrix:cutouts', serial)
+  },
+  board: {
+    /** Photograph the open screen at these sizes; pictures arrive through onEvent. */
+    shoot: (serial: string, ids: string[]): Promise<void> => invoke('board:shoot', serial, ids),
+    stop: (): Promise<void> => invoke('board:stop'),
+    /** Give the phone its own size back after a run that was cut off. */
+    restore: (serial: string): Promise<boolean> => invoke('board:restore', serial),
+    save: (rows: BoardRow[], about: string): Promise<void> => invoke('board:save', rows, about),
+    onEvent: (cb: (e: BoardEvent) => void) => on('board:event', cb)
   },
   conf: {
     get: (serial: string): Promise<DevConfig> => invoke('conf:get', serial),

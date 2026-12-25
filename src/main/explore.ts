@@ -85,6 +85,12 @@ function signature(nodes: UiNode[]): string {
   return h.toString(36)
 }
 
+/** Lock screen showing (the app behind it still reports as "foreground"), and the app in front. */
+export async function look(serial: string): Promise<{ locked: boolean; fg: string | null }> {
+  const r = await shell(serial, "dumpsys window | grep -E 'isStatusBarKeyguard|mShowingLockscreen|KeyguardShowing|mDreamingLockscreen|mFocusedApp|mCurrentFocus'")
+  return { locked: /(isStatusBarKeyguard|mShowingLockscreen|mKeyguardShowing|KeyguardShowing|mDreamingLockscreen)=true/.test(r.stdout), fg: foregroundIn(r.stdout) }
+}
+
 export class Explorer {
   private stopped = false
   readonly screens = new Map<string, Screen>()
@@ -131,12 +137,6 @@ export class Explorer {
   }
 
   private wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
-
-  /** Lock screen showing (the app behind it still reports as "foreground"), and the app in front. */
-  private async look(): Promise<{ locked: boolean; fg: string | null }> {
-    const r = await shell(this.serial, "dumpsys window | grep -E 'isStatusBarKeyguard|mShowingLockscreen|KeyguardShowing|mDreamingLockscreen|mFocusedApp|mCurrentFocus'")
-    return { locked: /(isStatusBarKeyguard|mShowingLockscreen|mKeyguardShowing|KeyguardShowing|mDreamingLockscreen)=true/.test(r.stdout), fg: foregroundIn(r.stdout) }
-  }
 
   private async launch(): Promise<void> {
     await shell(this.serial, `monkey -p ${q(this.pkg)} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`)
@@ -201,7 +201,7 @@ export class Explorer {
     const density = Number(/Override density:\s*(\d+)/.exec(densOut)?.[1] ?? /Physical density:\s*(\d+)/.exec(densOut)?.[1] ?? 420)
     let error: string | undefined
     try {
-      if ((await this.look()).locked) throw new Error('Điện thoại đang khóa màn hình — mở khóa (và tắt khóa tự động nếu chạy lâu) rồi bấm lại.')
+      if ((await look(this.serial)).locked) throw new Error('Điện thoại đang khóa màn hình — mở khóa (và tắt khóa tự động nếu chạy lâu) rồi bấm lại.')
       await this.launch()
       let prev: Screen | null = null
       let lastLabel = ''
@@ -223,7 +223,7 @@ export class Explorer {
           prev = null
           continue
         }
-        const { locked, fg } = await this.look()
+        const { locked, fg } = await look(this.serial)
         if (locked) {
           error = 'Điện thoại đã tự khóa màn hình giữa chừng — đã dừng. Tăng "Thời gian tắt màn hình" hoặc bật "Không khóa khi sạc" rồi chạy lại.'
           break
