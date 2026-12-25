@@ -18,16 +18,36 @@ const unescape = (s: string): string =>
 
 /**
  * Dump the current UI hierarchy (uiautomator, ~2 s) and return a flat node list with
- * bounds normalized to the screen size. Fails on secure screens or while another
- * uiautomator session is running.
+ * bounds normalized to the screen size. Fails on secure screens. A phone allows one
+ * uiautomator at a time (a second one crashes), so calls for the same phone wait in line.
  */
-export async function dumpUi(serial: string): Promise<{ nodes: UiNode[]; width: number; height: number }> {
+export function dumpUi(serial: string): Promise<{ nodes: UiNode[]; width: number; height: number }> {
+  const dump = (dumping.get(serial) ?? Promise.resolve()).then(() => dumpNow(serial))
+  const done = dump.then(
+    () => {},
+    () => {}
+  )
+  dumping.set(serial, done)
+  void done.then(() => {
+    if (dumping.get(serial) === done) dumping.delete(serial)
+  })
+  return dump
+}
+const dumping = new Map<string, Promise<void>>()
+const refused = (out: Buffer): boolean => /^\s*Killed\s*$/.test(out.toString('utf8'))
+
+async function dumpNow(serial: string): Promise<{ nodes: UiNode[]; width: number; height: number }> {
   // Bounds must be normalized by the real (rotation-aware) display size: the largest node
   // is not the screen (e.g. the navigation bar is often missing from the hierarchy).
-  const [buf, disp] = await Promise.all([
-    adbBinary(['-s', serial, 'exec-out', 'uiautomator', 'dump', '/dev/tty'], 20_000),
-    shell(serial, 'dumpsys window displays')
-  ])
+  const read = (): Promise<Buffer> => adbBinary(['-s', serial, 'exec-out', 'uiautomator', 'dump', '/dev/tty'], 20_000)
+  const [first, disp] = await Promise.all([read(), shell(serial, 'dumpsys window displays')])
+  let buf = first
+  // Another program is reading this screen. It may only need a moment (a second ADB Kit) or never let go (Appium).
+  for (let i = 0; i < 2 && refused(buf); i++) {
+    await new Promise((r) => setTimeout(r, 1500))
+    buf = await read()
+  }
+  if (refused(buf)) throw new Error('Một công cụ test khác (như Appium) đang giữ quyền đọc màn hình của điện thoại này. Tắt công cụ đó hoặc khởi động lại điện thoại, rồi thử lại.')
   return parseUiXml(buf.toString('utf8'), displaySize(disp.stdout))
 }
 

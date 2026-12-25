@@ -179,6 +179,7 @@ export class Explorer {
       let prev: Screen | null = null
       let lastLabel = ''
       let stuck = 0
+      let unread = 0
       while (!this.stopped && Date.now() - this.started < this.opts.minutes * 60_000 && this.actions < this.opts.maxActions) {
         if (this.pendingCrash) {
           await this.recordCrash(this.pendingCrash, prev)
@@ -209,7 +210,9 @@ export class Explorer {
         let dump: Awaited<ReturnType<typeof dumpUi>>
         try {
           dump = await dumpUi(this.serial)
-        } catch {
+        } catch (e) {
+          // Not one screen could be read: more tries only use up the time.
+          if (!this.screens.size && ++unread > 3) throw e
           await this.wait(1000)
           continue
         }
