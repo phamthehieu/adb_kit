@@ -55,12 +55,12 @@ export function TopBar({ devices, active, onSelect, options, onOptions, sideBySi
                 onSelect(d.serial)
               }
             }}
-            title={`${d.model} — ${d.serial} (${d.state})`}
+            title={d.platform ? `${d.model} · iOS ${d.os}` : `${d.model} — ${d.serial} (${d.state})`}
           >
             <span className={`dot ${d.state !== 'device' ? 'warn' : ''}`} />
             {d.transport === 'wifi' ? <Wifi size={12} /> : <Usb size={12} />}
             <span>{phoneName(d, devices)}</span>
-            {devices.length === 1 && <span className="serial">{d.serial}</span>}
+            {devices.length === 1 && !d.platform && <span className="serial">{d.serial}</span>}
             {d.state !== 'device' && <span className="kind">{d.state}</span>}
           </div>
         ))}

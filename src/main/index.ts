@@ -9,6 +9,9 @@ setStateRoot(join(app.getPath('userData'), 'appstates'))
 setProxyRoot(join(app.getPath('userData'), 'proxy'))
 import { ScrcpySession } from './scrcpy'
 import { MirrorHub, type MirrorSource } from './mirrors'
+import { IosDevices } from './iosDevices'
+import { IosSession } from './iosScreen'
+import { isIos } from '../shared/ios'
 import { checkForUpdate, downloadUpdate, initUpdater, installUpdate, updateInfo } from './updater'
 import { proxyDevicesSeen, proxyStatus, pushProxyCa, setProxyRoot, startPhoneProxy, stopPhoneProxy } from './proxyPhone'
 import { deskDevicesSeen, deskSnapshot, deskStatus, setDeskApk, setDeskConfig, setDeskHelper, startDesk, stopDesk, uninstallDeskApp } from './desk'
@@ -37,7 +40,7 @@ import { freshApp } from './freshapp'
 import { frameImage, getToken, listPages, loadPage, setToken } from './figma'
 import { clearMiniAppCache, closeForwards, listMiniApps, listWebViews, measureOpen, openDevTools, openLink } from './miniapp'
 import type { WebPage } from '../shared/miniapp'
-import { discardBug, noteCall, noteError, saveBug, snapBug } from './bugquick'
+import { discardBug, noteCall, noteError, saveBug, snapBug, snapIos } from './bugquick'
 import type { BugInput, Severity } from '../shared/bug'
 import { createJiraIssue, getJira, setJira, testJira } from './jira'
 import { dbQuery, dbTables, listAppData, readMmkv, readPrefs, writePrefs } from './appdata'
@@ -51,6 +54,7 @@ import { appLinks, openActivity } from './applinks'
 import { launchTimed } from './perf'
 import { Explorer, type ExploreOptions } from './explore'
 import { QuickCheck, restoreInterrupted } from './quickcheck'
+import { QuickMulti } from './quickmulti'
 import type { QuickOptions } from '../shared/quick'
 import { fillLogin } from './login'
 import type { JiraConf } from '../shared/jira'
@@ -115,11 +119,24 @@ async function pollDevices(): Promise<void> {
 // The headless CLI run has no window: don't poll devices for it.
 if (!process.argv.includes('--run')) setInterval(pollDevices, 1500)
 
+/* ---------------------------------------------------------- iPhones (macOS) */
+
+const iosHelper = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'resources', 'mac', 'ios-screen')
+const iosDevices = new IosDevices((list) => send('ios:devices', list))
+// ADBKIT_IOS_TEST: a moving test picture in place of a real iPhone, for trying the window without one.
+if (process.env.ADBKIT_IOS_TEST) iosDevices.pretend()
+else if (process.platform === 'darwin' && !process.argv.includes('--run')) iosDevices.start()
+const iosSession = (serial: string): IosSession => {
+  const s = mirrors.get(serial)
+  if (s instanceof IosSession) return s
+  throw new Error('Màn hình iPhone chưa mở')
+}
+
 /* -------------------------------------------------------------- mirroring */
 
 const windowHidden = (): boolean => !win || win.isDestroyed() || win.isMinimized() || !win.isVisible()
 const mirrors = new MirrorHub<MirrorSource>({
-  create: (serial, opts) => new ScrcpySession(serial, jarPath, opts),
+  create: (serial, opts) => (isIos(serial) ? new IosSession(serial, iosHelper, opts, iosDevices.info(serial)?.name ?? 'iPhone') : new ScrcpySession(serial, jarPath, opts)),
   hidden: windowHidden,
   onVideo: (serial, p) => send('mirror:video', serial, p),
   onAudio: (serial, pcm) => send('mirror:audio', serial, pcm),
@@ -162,7 +179,7 @@ async function applyMirrorExtras(serial: string, opts: MirrorOptions): Promise<v
 async function endMirror(serial: string): Promise<void> {
   const opts = mirrors.options(serial)
   mirrors.stop(serial)
-  if (!opts) return
+  if (!opts || isIos(serial)) return
   // The renderer also calls stop() right before every restart (new bitrate, rotation…). If a new
   // session begins straight away this is not a real close: leave the phone alone.
   await new Promise((r) => setTimeout(r, 800))
@@ -182,7 +199,7 @@ async function endMirror(serial: string): Promise<void> {
 }
 
 async function startMirror(serial: string, opts: MirrorOptions): Promise<void> {
-  if (await mirrors.start(serial, opts)) void applyMirrorExtras(serial, opts)
+  if ((await mirrors.start(serial, opts)) && !isIos(serial)) void applyMirrorExtras(serial, opts)
 }
 
 /* ------------------------------------------------------------ IPC handlers */
@@ -263,7 +280,7 @@ function registerScriptIpc(): void {
 
 let multiRun: MultiRun | null = null
 let explorer: Explorer | null = null
-let quick: QuickCheck | null = null
+let quick: QuickCheck | QuickMulti | null = null
 
 function registerExploreIpc(): void {
   ipcMain.handle('explore:start', async (_e, serial: string, pkg: string, opts: ExploreOptions) => {
@@ -281,6 +298,16 @@ function registerExploreIpc(): void {
   ipcMain.handle('quick:start', async (_e, serial: string, pkg: string, opts: QuickOptions) => {
     if (runner || suiteRunner || multiRun || explorer || quick) throw new Error('Đang có test khác chạy')
     const c = new QuickCheck(serial, pkg, opts, (p) => send('quick:progress', p), reportsRoot())
+    quick = c
+    try {
+      return await c.run()
+    } finally {
+      if (quick === c) quick = null
+    }
+  })
+  ipcMain.handle('quick:start-multi', async (_e, phones: { serial: string; name: string }[], pkg: string, opts: QuickOptions) => {
+    if (runner || suiteRunner || multiRun || explorer || quick) throw new Error('Đang có test khác chạy')
+    const c = new QuickMulti(phones, pkg, opts, (p) => send('quick:multi-progress', p), reportsRoot(), listenQuietly)
     quick = c
     try {
       return await c.run()
@@ -456,6 +483,20 @@ async function startCapture(serial: string, pkg: string): Promise<void> {
   liveNet = insp
   liveFor = { serial, pkg }
   insp.start()
+}
+
+/** Note the app's calls and errors on a phone that is not the selected one, without showing them. */
+async function listenQuietly(serial: string, pkg: string): Promise<() => Promise<void>> {
+  if (liveFor?.serial === serial && liveFor.pkg === pkg) return async () => {} // already listening
+  const devNow = Number((await shell(serial, 'date +%s')).stdout.trim()) * 1000 || Date.now()
+  const chk = new ChuckerWatcher(serial, pkg, { onCall: (c) => noteCall(serial, pkg, c), onInfo: () => {} }, Date.now() - 1000)
+  void chk.start().catch(() => false)
+  const web = new WebViewInspector(serial, pkg, devNow, { onCall: (c) => noteCall(serial, pkg, c), onInfo: () => {}, onError: (e) => noteError(serial, pkg, e) }, { errors: true, network: true, bridge: true, idleMs: 3000 })
+  web.start()
+  return async () => {
+    await web.stop()
+    await chk.stop()
+  }
 }
 
 /** A test run listens to the app itself: hand the app over, and take it back afterwards. */
@@ -715,15 +756,23 @@ function registerCrashIpc(): void {
 }
 
 /* Manual screen recording (screenrecord on the phone → MP4 in Videos/ADB Kit). */
-const manualRec = new Map<string, { rec: ScreenRecorder; dir: string; started: number }>()
+const manualRec = new Map<string, { rec: { stop: () => Promise<string[]> }; dir: string; started: number }>()
 function registerRecordIpc(): void {
-  ipcMain.handle('rec:start', (_e, serial: string) => {
+  ipcMain.handle('rec:start', async (_e, serial: string) => {
     if (manualRec.has(serial)) throw new Error('Đang quay rồi')
     const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().replace(/[:.]/g, '-').slice(0, 19)
     const dir = join(app.getPath('videos'), 'ADB Kit', `quay-${stamp}-${serial.replace(/[^\w-]+/g, '_').slice(-6)}`)
     mkdirSync(dir, { recursive: true })
-    const rec = new ScreenRecorder(serial, dir)
-    rec.start()
+    let rec: { stop: () => Promise<string[]> }
+    if (isIos(serial)) {
+      const s = iosSession(serial)
+      await s.record(join(dir, 'video.mp4'))
+      rec = { stop: async () => (await s.stopRecording()).map((f) => basename(f)) }
+    } else {
+      const r = new ScreenRecorder(serial, dir)
+      r.start()
+      rec = r
+    }
     const started = Date.now()
     manualRec.set(serial, { rec, dir, started })
     return started
@@ -905,7 +954,13 @@ function registerBugIpc(): void {
   registerRecordIpc()
   registerReqDocIpc()
   registerToolsIpc()
-  ipcMain.handle('bug:snap', (_e, serial: string) => snapBug(serial, reportsRoot()))
+  ipcMain.handle('bug:snap', (_e, serial: string) => {
+    if (!isIos(serial)) return snapBug(serial, reportsRoot())
+    const s = iosSession(serial)
+    const i = iosDevices.info(serial)
+    const device = { manufacturer: 'Apple', model: i?.model ?? 'iPhone', android: '', sdk: '', abi: '', battery: '', screen: `${s.fullWidth}x${s.fullHeight}`, ios: i?.version ?? '' }
+    return snapIos(serial, device, (file) => s.shot(file), reportsRoot())
+  })
   ipcMain.handle('bug:save', (_e, id: string, input: BugInput) => saveBug(id, input))
   ipcMain.handle('bug:discard', (_e, id: string) => discardBug(id))
 }
@@ -1004,6 +1059,8 @@ function registerIpc(): void {
     lastDevices = JSON.stringify(list)
     return list
   })
+  ipcMain.handle('ios:list', () => iosDevices.list())
+  ipcMain.handle('ios:permission', () => eShell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Camera'))
   ipcMain.handle('device:details', (_e, serial: string) => deviceDetails(serial))
   ipcMain.handle('device:connect', async (_e, addr: string) => {
     const r = await adb(['connect', addr], 15_000)
@@ -1064,12 +1121,13 @@ function registerIpc(): void {
   // (some devices only encode once the screen content changes).
   ipcMain.handle('device:screencap', (_e, serial: string) => adbBinary(['-s', serial, 'exec-out', 'screencap', '-p']))
   ipcMain.handle('device:screenshot', async (_e, serial: string) => {
-    const png = await adbBinary(['-s', serial, 'exec-out', 'screencap', '-p'])
+    const png = isIos(serial) ? null : await adbBinary(['-s', serial, 'exec-out', 'screencap', '-p'])
     const dir = join(app.getPath('pictures'), 'ADB Kit')
     mkdirSync(dir, { recursive: true })
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
     const file = join(dir, `screenshot-${stamp}.png`)
-    writeFileSync(file, png)
+    if (png) writeFileSync(file, png)
+    else await iosSession(serial).shot(file)
     return file
   })
   ipcMain.handle('os:reveal', (_e, path: string) => eShell.showItemInFolder(path))
@@ -1206,7 +1264,7 @@ app.whenReady().then(async () => {
 let quitCleaned = false
 app.on('before-quit', (e) => {
   // Give the phone its settings back (and sleep it if asked) before the process exits.
-  const toEnd = mirrors.serials().filter((s) => touchesOn.has(s) || mirrors.options(s)?.powerOffOnClose)
+  const toEnd = mirrors.serials().filter((s) => !isIos(s)).filter((s) => touchesOn.has(s) || mirrors.options(s)?.powerOffOnClose)
   if (!quitCleaned && (toEnd.length || proxyStatus() || deskStatus())) {
     e.preventDefault()
     quitCleaned = true

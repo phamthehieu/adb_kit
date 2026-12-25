@@ -62,6 +62,8 @@ export interface QuickResult {
   verdict: 'ok' | 'warn' | 'bad'
   html: string
   screens: number
+  /** Titles of the screens that were looked at. */
+  seen: string[]
   actions: number
   crashes: QuickCrash[]
   issues: QuickIssue[]
@@ -83,13 +85,17 @@ export interface QuickProgress {
   current: string
 }
 
+function crashKey(c: QuickCrash): string {
+  // First frame of the app's own code, so that two bugs with the same message stay apart.
+  const frame = c.lines.find((l) => /\bat [\w.$]+\(/.test(l) && !/\bat (android|androidx|java|javax|kotlin|kotlinx|com\.android)\./.test(l))
+  return `${c.type}|${c.summary}|${/\bat ([\w.$]+)/.exec(frame ?? '')?.[1] ?? ''}`
+}
+
 /** The same crash again (in another pass) is one bug: keep the first, count the rest. */
 export function distinctCrashes(list: QuickCrash[]): QuickCrash[] {
   const by = new Map<string, QuickCrash>()
   for (const c of list) {
-    // First frame of the app's own code, so that two bugs with the same message stay apart.
-    const frame = c.lines.find((l) => /\bat [\w.$]+\(/.test(l) && !/\bat (android|androidx|java|javax|kotlin|kotlinx|com\.android)\./.test(l))
-    const k = `${c.type}|${c.summary}|${/\bat ([\w.$]+)/.exec(frame ?? '')?.[1] ?? ''}`
+    const k = crashKey(c)
     const had = by.get(k)
     if (had) had.count += c.count
     else by.set(k, { ...c })
@@ -149,4 +155,58 @@ export function groupFails(calls: { method: string; url: string; status?: number
     else by.set(k, { method: c.method, url, status, count: 1 })
   }
   return [...by.values()].sort((a, b) => b.count - a.count)
+}
+
+/* ---------------------------------------------- the same check on several phones */
+
+/** One phone of a check that runs on several at the same time. */
+export interface QuickPhone {
+  serial: string
+  name: string
+  progress: QuickProgress | null
+  result: QuickResult | null
+  /** Why there is no result. */
+  error: string
+  done: boolean
+}
+
+/** yes / no / the screen was never opened on that phone, so nobody can tell. */
+export type Presence = 'yes' | 'no' | 'unseen'
+
+export interface QuickDiff {
+  kind: 'crash' | 'fail' | 'issue'
+  title: string
+  detail: string
+  /** Same order as the phones that finished. */
+  on: Presence[]
+  level: 'bad' | 'warn'
+}
+
+export interface QuickMultiResult {
+  phones: QuickPhone[]
+  /** Names behind `QuickDiff.on`. */
+  names: string[]
+  diffs: QuickDiff[]
+  html: string
+}
+
+/** Not the same on every phone, as far as can be told. */
+export const differs = (d: QuickDiff): boolean => d.on.includes('yes') && d.on.includes('no')
+
+/** Every finding once, with the phones it was seen on; what differs between phones comes first. */
+export function compareQuick(results: QuickResult[]): QuickDiff[] {
+  const by = new Map<string, QuickDiff>()
+  const add = (key: string, i: number, make: () => Omit<QuickDiff, 'on'>, onOthers: (r: QuickResult) => Presence): void => {
+    let d = by.get(key)
+    if (!d) by.set(key, (d = { ...make(), on: results.map(onOthers) }))
+    d.on[i] = 'yes'
+  }
+  results.forEach((r, i) => {
+    for (const c of r.crashes) add(`crash|${crashKey(c)}`, i, () => ({ kind: 'crash', title: c.summary, detail: c.steps.slice(-3).join(' → '), level: 'bad' }), () => 'no')
+    for (const f of r.fails) add(`fail|${f.method} ${f.url} ${f.status}`, i, () => ({ kind: 'fail', title: `API lỗi ${f.status}`, detail: `${f.method} ${f.url}`, level: 'warn' }), () => 'no')
+    for (const x of r.issues)
+      add(`issue|${keyOf(x)}`, i, () => ({ kind: 'issue', title: x.title, detail: `${x.screen} · ${x.detail}`, level: x.level === 'bad' ? 'bad' : 'warn' }), (o) => (o.seen.includes(x.screen) ? 'no' : 'unseen'))
+  })
+  const rank = (d: QuickDiff): number => (d.kind === 'crash' ? 0 : 4) + (differs(d) ? 0 : 2) + (d.level === 'bad' ? 0 : 1)
+  return [...by.values()].sort((a, b) => rank(a) - rank(b))
 }

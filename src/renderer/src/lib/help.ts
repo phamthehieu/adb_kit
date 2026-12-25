@@ -127,6 +127,44 @@ export const TOPICS: HelpTopic[] = [
     ]
   },
   {
+    id: 'side',
+    group: 'Cơ bản',
+    title: 'Xem nhiều điện thoại cùng lúc',
+    summary: 'Hiện tối đa 3 máy cạnh nhau, bấm máy nào thì công cụ theo máy đó',
+    when: ['Test một tính năng trên nhiều máy cùng lúc.', 'Thử luồng cần hai tài khoản: chat, chuyển tiền, duyệt yêu cầu…'],
+    steps: [
+      'Cắm từ 2 điện thoại trở lên (hoặc kết nối qua Wi-Fi).',
+      'Bấm "Xem cả 2 máy" ở thanh trên cùng. ADB Kit nhớ lựa chọn này.',
+      'Bấm thẳng vào màn hình máy nào cũng được. Máy vừa bấm có viền xanh và chữ "đang chọn": app đang test, API, OTP, log, báo lỗi đều theo máy đó.',
+      'Bấm lại nút trên cùng để về xem một máy.'
+    ],
+    faq: [
+      ['Đang chạy test hoặc đang ghi kịch bản', 'Bấm vào máy khác vẫn điều khiển được máy đó, nhưng công cụ ở lại với máy đang chạy hoặc đang ghi.'],
+      ['App crash ở máy không được chọn', 'Vẫn có thông báo kèm tên máy, và nút tạo báo cáo lỗi của đúng máy đó.'],
+      ['Hình có vẻ kém nét hơn', 'Khi xem nhiều máy, mỗi máy dùng hình nhỏ hơn và máy không được chọn vẽ ít hình mỗi giây hơn, để máy tính không nặng.'],
+      ['Cắm hơn 3 máy', 'Hiện 3 máy, luôn có máy đang chọn. Bấm tên máy khác ở thanh trên để đưa nó vào.']
+    ]
+  },
+  {
+    id: 'iphone',
+    group: 'Cơ bản',
+    title: 'Xem màn hình iPhone (trên máy Mac)',
+    summary: 'Chiếu, chụp, quay và báo lỗi iPhone qua cáp',
+    when: ['So cùng một màn hình trên iPhone và Android.', 'Báo lỗi iOS có ảnh và video mà không phải gửi file từ iPhone sang.'],
+    steps: [
+      'Cắm iPhone vào máy Mac bằng cáp, mở khóa, bấm "Tin cậy" nếu máy hỏi. Tên iPhone hiện ở thanh trên cùng.',
+      'Bấm vào tên iPhone. Lần đầu Mac hỏi quyền camera cho ADB Kit: bấm Cho phép. macOS coi hình từ iPhone là camera; ADB Kit không dùng camera của máy Mac.',
+      'Nút bên trái màn hình: chụp ảnh, quay video, báo lỗi. F8 cũng mở báo lỗi, kèm ảnh và 30 giây video vừa rồi.',
+      'Bấm "Xem cả … máy" để đặt iPhone cạnh điện thoại Android.'
+    ],
+    faq: [
+      ['Bấm vào màn hình iPhone không có gì xảy ra', 'iPhone chỉ xem được từ máy tính. Hãy bấm và gõ trên chính iPhone.'],
+      ['Không thấy tên iPhone', 'Cáp có thể chỉ sạc được. Thử cáp khác, cắm thẳng vào Mac thay vì qua hub.'],
+      ['Báo chưa có quyền', 'Bấm "Mở phần cấp quyền", bật ADB Kit rồi bấm Thử lại. Mac có thể yêu cầu mở lại ADB Kit.'],
+      ['Kiểm tra nhanh, API, OTP, log có dùng được không', 'Không. iOS không cho đọc những thứ đó qua cáp. ADB Kit trên Windows cũng chưa xem được iPhone.']
+    ]
+  },
+  {
     id: 'install',
     group: 'Cơ bản',
     title: 'Cài APK',
@@ -345,10 +383,12 @@ export const TOPICS: HelpTopic[] = [
     ],
     buttons: [
       ['Không bấm thêm các nút', 'Các nút có chữ đăng xuất, xóa, thanh toán, mua, chuyển tiền, gọi… luôn được bỏ qua. Thêm chữ khác ở đây, cách nhau dấu phẩy.'],
+      ['Kiểm tra trên', 'Cắm nhiều điện thoại thì tick các máy cần kiểm tra; máy chưa cài app không chọn được. Các máy chạy cùng lúc, xong có bảng so sánh: lỗi nào có ở mọi máy, lỗi nào chỉ có ở một máy.'],
       ['Dừng', 'Dừng sớm: vẫn trả máy về như cũ và viết báo cáo cho phần đã làm.']
     ],
     faq: [
       ['Chỉ xem được vài màn hình', 'ADB Kit không điền ô nhập chữ, nên không tự qua được màn đăng nhập. Hãy đăng nhập sẵn, hoặc chọn thời gian dài hơn.'],
+      ['"Chưa mở màn này" trong bảng so sánh', 'Trên máy đó ADB Kit chưa đi tới màn hình có vấn đề, nên chưa biết máy đó có bị hay không. Chọn thời gian dài hơn để xem được nhiều màn hình hơn.'],
       ['Đang chạy thì rút cáp', 'Cỡ chữ và chế độ tối được trả lại khi cắm lại máy đó và mở ADB Kit.'],
       ['Không thấy phần chế độ tối', 'Một số máy (vd. Samsung) chỉ cho đổi trong Cài đặt của điện thoại; báo cáo ghi rõ phần bị bỏ qua.']
     ],

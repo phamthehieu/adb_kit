@@ -6,6 +6,10 @@ export interface DeviceInfo {
   name?: string
   product?: string
   transport: 'usb' | 'wifi'
+  /** iPhones are only looked at: no tool that needs adb works on them. */
+  platform?: 'ios'
+  /** iOS version. */
+  os?: string
 }
 
 export interface DeviceDetails {
@@ -16,6 +20,8 @@ export interface DeviceDetails {
   abi: string
   battery: string
   screen: string
+  /** iOS version, for an iPhone (the Android fields are empty then). */
+  ios?: string
 }
 
 export interface FileEntry {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { UiIssue } from '../devconf'
-import { distinctCrashes, distinctIssues, groupFails, newIssues, perfRemarks, verdictOf } from '../quick'
+import { compareQuick, differs, distinctCrashes, distinctIssues, groupFails, newIssues, perfRemarks, verdictOf, type QuickCrash, type QuickIssue, type QuickResult } from '../quick'
 
 const issue = (kind: UiIssue['kind'], label: string, level: UiIssue['level'] = 'warn'): UiIssue => ({ kind, level, b: [0, 0, 1, 1], title: `${kind} x`, detail: `“${label}” có vấn đề` })
 const none = { crashes: [], issues: [], fails: [], jsErrors: [], perf: {} }
@@ -53,5 +53,21 @@ describe('perfRemarks', () => {
   it('speaks up for a slow start, stutter and growing memory', () => {
     expect(perfRemarks({ startMs: 5200, jankPct: 25, memStart: 150, memMax: 480 })).toHaveLength(3)
     expect(perfRemarks({ startMs: 1200, jankPct: 4, memStart: 150, memMax: 200 })).toEqual([])
+  })
+})
+
+describe('compareQuick', () => {
+  const run = (p: Partial<QuickResult>): QuickResult => ({ pkg: 'a.b', at: 0, seconds: 1, verdict: 'ok', html: '', screens: 1, seen: ['Trang chủ'], actions: 1, crashes: [], issues: [], fails: [], jsErrors: [], perf: {}, notes: [], stopped: false, ...p })
+  const cut = { kind: 'clip', level: 'warn', title: 'Chữ bị cắt', detail: 'Nút “Mua ngay”', where: 'walk', screen: 'Trang chủ' } as unknown as QuickIssue
+  const crash = (n = 1): QuickCrash => ({ type: 'crash', summary: 'NPE', steps: ['Mở app'], lines: ['at a.b.Cart.add(Cart.kt:1)'], where: 'walk', count: n })
+  it('says which phone has a problem, and puts differences first', () => {
+    const d = compareQuick([run({ issues: [cut] }), run({ issues: [cut], crashes: [crash()] })])
+    expect(d.map((x) => [x.kind, x.on])).toEqual([['crash', ['no', 'yes']], ['issue', ['yes', 'yes']]])
+    expect(d.map(differs)).toEqual([true, false])
+  })
+  it('does not call a phone fine when it never opened that screen', () => {
+    const [d] = compareQuick([run({ issues: [cut] }), run({ seen: ['Đăng nhập'] })])
+    expect(d.on).toEqual(['yes', 'unseen'])
+    expect(differs(d)).toBe(false)
   })
 })

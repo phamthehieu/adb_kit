@@ -99,6 +99,24 @@ export async function snapBug(serial: string, reportsRoot: string): Promise<BugS
   }
 }
 
+/** The same for an iPhone: a picture and who it is. There is no log or app list to read over the cable. */
+export async function snapIos(serial: string, device: DeviceDetails, shot: (file: string) => Promise<void>, reportsRoot: string): Promise<BugSnap> {
+  const at = new Date()
+  const stamp = new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().replace(/[:.]/g, '-').slice(0, 19)
+  const dir = join(reportsRoot, `${stamp}_bao-loi`)
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, 'screenshot.png')
+  try {
+    await shot(file)
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true })
+    throw e
+  }
+  const id = basename(dir)
+  snaps.set(id, { serial, dir, at, pkg: null, activity: null, device, logcat: '', crash: '', calls: [], errors: [] })
+  return { id, pkg: null, activity: null, png: new Uint8Array(readFileSync(file)), calls: 0, failedCalls: 0, errors: 0, crash: false }
+}
+
 /** threadtime lines ("11-03 08:40:54.623 …") not older than `ms` before `at` (device ≈ PC clock). */
 function recentLines(text: string, at: Date, ms: number): string[] {
   const year = at.getFullYear()
@@ -118,6 +136,8 @@ export function withoutHelpers(lines: string[]): string[] {
   const pid = (l: string): string => /^\S+ \S+\s+(\d+)/.exec(l)?.[1] ?? ''
   const helpers = new Set<string>()
   for (const l of lines) if (/Cmdline: (\/system\/bin\/)?app_process|>>> (\/system\/bin\/)?app_process/.test(l)) helpers.add(pid(l))
+  // Java crash of a command-line tool (uiautomator, am…): apps print "Process: <package>, PID: …" here.
+  for (const l of lines) if (/AndroidRuntime: PID: \d+/.test(l)) helpers.add(pid(l))
   // The process that died says so itself, under its own id: "Fatal signal 6 … pid 22037".
   for (const l of lines) {
     const died = helpers.has(pid(l)) && /\bpid: (\d+)/.exec(l)
@@ -145,9 +165,10 @@ export async function saveBug(id: string, input: BugInput): Promise<BugResult> {
   const s = snaps.get(id)
   if (!s) throw new Error('Phiên báo lỗi đã hết hạn, hãy bấm Báo lỗi lại')
   const pkg = input.pkg || s.pkg || ''
+  const adbApp = !!pkg && !s.device?.ios
   const [pids, ver] = await Promise.all([
-    pkg ? pidsOf(s.serial, pkg).catch(() => []) : Promise.resolve([] as number[]),
-    pkg ? shell(s.serial, `dumpsys package ${q(pkg)} | grep -m1 versionName`) : Promise.resolve({ stdout: '' })
+    adbApp ? pidsOf(s.serial, pkg).catch(() => []) : Promise.resolve([] as number[]),
+    adbApp ? shell(s.serial, `dumpsys package ${q(pkg)} | grep -m1 versionName`) : Promise.resolve({ stdout: '' })
   ])
   const version = /versionName=(\S+)/.exec(ver.stdout)?.[1] ?? ''
   // The snapshot's call list was for the foreground app; refresh it if the tester picked another.
@@ -160,7 +181,7 @@ export async function saveBug(id: string, input: BugInput): Promise<BugResult> {
     const m = /^\S+ \S+\s+(\d+)\s/.exec(l)
     return (m && pidSet.has(m[1])) || (pkg && l.includes(pkg))
   })
-  writeFileSync(join(s.dir, 'logcat.txt'), s.logcat)
+  if (s.logcat) writeFileSync(join(s.dir, 'logcat.txt'), s.logcat)
   if (appLines.length) writeFileSync(join(s.dir, 'logcat-app.txt'), appLines.join('\n'))
   if (s.crash) writeFileSync(join(s.dir, 'crash.txt'), s.crash)
   const videos = input.videos.map((v, i) => {
@@ -212,6 +233,8 @@ function crashSummary(crash: string): string {
   return ex?.trim() ?? ''
 }
 
+const osOf = (d: DeviceDetails): string => (d.ios !== undefined ? `iOS ${d.ios}`.trim() : `Android ${d.android} (API ${d.sdk})`)
+
 function toMarkdown(x: Ctx): string {
   const { s, input } = x
   const d = s.device
@@ -225,7 +248,7 @@ function toMarkdown(x: Ctx): string {
     `**Mức độ:** ${input.severity}`,
     '',
     '**Môi trường**',
-    `- Thiết bị: ${d ? `${d.manufacturer} ${d.model}, Android ${d.android} (API ${d.sdk}), màn hình ${d.screen}` : s.serial}`,
+    `- Thiết bị: ${d ? `${d.manufacturer} ${d.model}, ${osOf(d)}, màn hình ${d.screen}` : s.serial}`,
     `- App: ${x.pkg || '—'}${x.version ? ` phiên bản ${x.version}` : ''}`,
     ...(s.activity ? [`- Màn hình: ${s.activity}`] : []),
     `- Thời điểm: ${s.at.toLocaleString('vi-VN')}`,
@@ -245,7 +268,7 @@ function toMarkdown(x: Ctx): string {
     input.expected || '—',
     '',
     '**Đính kèm**',
-    `- ${basename(s.dir)}.zip (ảnh màn hình${x.videos.length ? ', video' : ''}, logcat${x.callList.length ? ', api.har' : ''}, report.html)`,
+    `- ${basename(s.dir)}.zip (ảnh màn hình${x.videos.length ? ', video' : ''}${s.logcat ? ', logcat' : ''}${x.callList.length ? ', api.har' : ''}, report.html)`,
     `- Thư mục: ${s.dir}`
   ].join('\n')
 }
@@ -286,7 +309,7 @@ ol{margin:0;padding-left:22px} pre{white-space:pre-wrap;margin:0;font:inherit}
 <div>
 <div class="card"><table>
 ${row('Thiết bị', d ? `${d.manufacturer} ${d.model}` : s.serial)}
-${row('Android', d ? `${d.android} (API ${d.sdk})` : '')}
+${row('Hệ điều hành', d ? osOf(d) : '')}
 ${row('Màn hình', d?.screen ?? '')}
 ${row('App', x.pkg)}
 ${row('Phiên bản', x.version)}
@@ -321,8 +344,8 @@ ${
           .join('')}</table><p class="muted">Chi tiết đầy đủ (header, body): api.har — mở bằng Chrome DevTools → Network → Import HAR; calls.json cho lệnh trong app.</p></div>`
       : ''
   }
-<h2>Logcat ${x.appLines.length ? `của app (${x.appLines.length} dòng${x.appLines.length > log.length ? `, hiện ${log.length} cuối` : ''})` : '(toàn máy, 300 dòng cuối)'}</h2>
+${s.logcat ? `<h2>Logcat ${x.appLines.length ? `của app (${x.appLines.length} dòng${x.appLines.length > log.length ? `, hiện ${log.length} cuối` : ''})` : '(toàn máy, 300 dòng cuối)'}</h2>
 <div class="log">${log.map((l) => `<div class="${logClass(l)}">${esc(l)}</div>`).join('')}</div>
-<p class="muted">Logcat đầy đủ của cả máy: logcat.txt</p>
+<p class="muted">Logcat đầy đủ của cả máy: logcat.txt</p>` : ''}
 </main></body></html>`
 }

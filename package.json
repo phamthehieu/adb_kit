@@ -8,6 +8,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
+    "build:ios-screen": "sh ios/screen/build.sh",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -61,7 +62,10 @@
       "icon": "build/icon-mac.png",
       "category": "public.app-category.developer-tools",
       "hardenedRuntime": false,
-      "gatekeeperAssess": false
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSCameraUsageDescription": "Để hiện màn hình iPhone cắm cáp: macOS coi hình từ iPhone là camera. ADB Kit không dùng camera của máy Mac."
+      }
     },
     "dmg": {
       "artifactName": "${productName}-${version}-${arch}.${ext}"

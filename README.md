@@ -44,6 +44,8 @@ npm run dist:mac          # ra dist/ADB Kit-<version>-arm64.dmg và -x64.dmg (+ 
 ## Chức năng
 
 - **Thiết bị:** tab cho từng máy (USB / Wi-Fi), kết nối và pair qua Wi-Fi (nút `+`), nút "Switch to Wi-Fi" (`adb tcpip 5555`).
+- **Nhiều máy cạnh nhau** (nút "Xem cả … máy" ở thanh trên): tối đa 3 máy, mỗi máy một phiên trong `src/main/mirrors.ts`. Bấm vào máy nào thì các công cụ theo máy đó. Khi xem nhiều máy, hình của mỗi máy được giảm cỡ, máy không được chọn vẽ tối đa 15 hình/giây.
+- **iPhone (chỉ trên macOS, chỉ xem):** nhận máy qua `usbmuxd` (`src/main/iosDevices.ts`), lấy hình qua cáp bằng chương trình nhỏ `resources/mac/ios-screen` (mã nguồn `ios/screen/main.swift`, build lại: `npm run build:ios-screen`, cần Xcode). Chụp, quay, báo lỗi được; không điều khiển, không đọc log/API. macOS hỏi quyền camera cho ADB Kit ở lần đầu. Thử giao diện không cần iPhone: đặt `ADBKIT_IOS_TEST=1`.
 - **Mirror và điều khiển:** dùng scrcpy-server 5.0.1, stream H.264, giải mã bằng WebCodecs (GPU).
   - Chuột trái = chạm/vuốt, cuộn chuột = cuộn, gõ phím = nhập chữ, Ctrl+V = dán clipboard của PC.
   - Chuột phải = Back, chuột giữa = Home.
@@ -417,6 +419,9 @@ Sau khi tạo báo cáo lỗi (F8), bấm **Tạo ticket Jira**: ADB Kit tạo t
 | `src/main/otp.ts` | đọc mã OTP mới từ thông báo |
 | `src/main/appdata.ts` | SharedPreferences / SQLite / MMKV của app debug |
 | `src/main/gps.ts` | vị trí GPS giả lập (Android 12+) |
+| `src/main/mirrors.ts`, `src/shared/multi.ts` | nhiều phiên chiếu màn hình cùng lúc |
+| `src/main/quickmulti.ts` | Kiểm tra nhanh trên nhiều máy + bảng so sánh |
+| `src/main/iosDevices.ts`, `iosScreen.ts`, `ios/screen/` | nhận và chiếu iPhone |
 | `src/main/multirun.ts` | chạy bộ test trên nhiều máy + bảng tổng hợp |
 | `src/main/compare.ts` | so sánh 2 lần chạy (so-sanh.html) |
 | `src/main/explore.ts` | tự khám phá app (kham-pha.html) |

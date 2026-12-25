@@ -43,7 +43,7 @@ import type { DataFile, DbResult, DbTable, MmkvEntry, PrefEntry } from '../share
 import type { AppLink, AppScreen } from '../main/applinks'
 import type { ExploreOptions, ExploreProgress } from '../main/explore'
 import type { LoginResult } from '../shared/login'
-import type { QuickOptions, QuickProgress, QuickResult } from '../shared/quick'
+import type { QuickMultiResult, QuickOptions, QuickPhone, QuickProgress, QuickResult } from '../shared/quick'
 import type { ReqCase, ReqDoc, ReqDocInfo, ScreenScan } from '../shared/reqdoc'
 import { cleanError } from '../shared/explain'
 import type { ApiProbeRun, ApiRequest, ApiResponse, SavedApiItem } from '../shared/apilab'
@@ -82,6 +82,13 @@ const api = {
   installAdb: (): Promise<{ path: string; version: string }> => invoke('adb:install'),
   listDevices: (): Promise<DeviceInfo[]> => invoke('devices:list'),
   onDevices: (cb: (list: DeviceInfo[]) => void) => on('devices', cb),
+  /** iPhones on a cable (macOS only). */
+  ios: {
+    list: (): Promise<DeviceInfo[]> => invoke('ios:list'),
+    onDevices: (cb: (list: DeviceInfo[]) => void) => on('ios:devices', cb),
+    /** The page of System Settings where ADB Kit is allowed to see the iPhone's screen. */
+    openPermission: (): Promise<void> => invoke('ios:permission')
+  },
   details: (serial: string): Promise<DeviceDetails> => invoke('device:details', serial),
   connect: (addr: string): Promise<CmdResult> => invoke('device:connect', addr),
   pair: (addr: string, code: string): Promise<CmdResult> => invoke('device:pair', addr, code),
@@ -167,6 +174,9 @@ const api = {
   },
   quick: {
     start: (serial: string, pkg: string, opts: QuickOptions): Promise<QuickResult> => invoke('quick:start', serial, pkg, opts),
+    /** The same check on several phones at the same time, with a page that compares them. */
+    startMulti: (phones: { serial: string; name: string }[], pkg: string, opts: QuickOptions): Promise<QuickMultiResult> => invoke('quick:start-multi', phones, pkg, opts),
+    onMultiProgress: (cb: (p: QuickPhone[]) => void) => on('quick:multi-progress', cb),
     stop: (): Promise<void> => invoke('quick:stop'),
     /** Undo what a check that was cut off left behind on this phone. */
     restore: (serial: string): Promise<boolean> => invoke('quick:restore', serial),

@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { Socket, connect } from 'node:net'
+import type { Readable } from 'node:stream'
 import type { ChildProcess } from 'node:child_process'
 import { adb, adbSpawn } from './adb'
 import type { MirrorOptions, VideoPacket } from '../shared/types'
@@ -25,13 +26,13 @@ const PTS_MASK = FLAG_KEY - 1n
 /**
  * Accumulates bytes from a socket and lets an async reader pull exact lengths.
  */
-class ByteReader {
+export class ByteReader {
   private chunks: Buffer[] = []
   private length = 0
   private waiter: (() => void) | null = null
   private ended = false
 
-  constructor(sock: Socket) {
+  constructor(sock: Readable) {
     sock.on('data', (b: Buffer) => {
       this.chunks.push(b)
       this.length += b.length
@@ -62,6 +63,21 @@ class ByteReader {
     else this.chunks[0] = first.subarray(n)
     this.length -= n
     return out
+  }
+}
+
+/** Video packets as scrcpy-server sends them (ios-screen uses the same form), until the stream ends. */
+export async function readPackets(reader: ByteReader, on: (p: VideoPacket) => void): Promise<never> {
+  for (;;) {
+    const header = await reader.read(12)
+    const ptsFlags = header.readBigUInt64BE(0)
+    if (ptsFlags & FLAG_SESSION) {
+      on({ kind: 'session', width: header.readUInt32BE(4), height: header.readUInt32BE(8) })
+      continue
+    }
+    const data = new Uint8Array(await reader.read(header.readUInt32BE(8)))
+    if (ptsFlags & FLAG_CONFIG) on({ kind: 'config', data })
+    else on({ kind: 'frame', key: (ptsFlags & FLAG_KEY) !== 0n, pts: Number(ptsFlags & PTS_MASK), data })
   }
 }
 
@@ -273,28 +289,10 @@ ${this.serverLog.trim()}`))
 
   private async pump(reader: ByteReader): Promise<void> {
     try {
-      while (!this.closed) {
-        const header = await reader.read(12)
-        const ptsFlags = header.readBigUInt64BE(0)
-        if (ptsFlags & FLAG_SESSION) {
-          this.width = header.readUInt32BE(4)
-          this.height = header.readUInt32BE(8)
-          this.emit('video', { kind: 'session', width: this.width, height: this.height })
-          continue
-        }
-        const size = header.readUInt32BE(8)
-        const data = await reader.read(size)
-        if (ptsFlags & FLAG_CONFIG) {
-          this.emit('video', { kind: 'config', data: new Uint8Array(data) })
-        } else {
-          this.emit('video', {
-            kind: 'frame',
-            key: (ptsFlags & FLAG_KEY) !== 0n,
-            pts: Number(ptsFlags & PTS_MASK),
-            data: new Uint8Array(data)
-          })
-        }
-      }
+      await readPackets(reader, (p) => {
+        if (p.kind === 'session') [this.width, this.height] = [p.width, p.height]
+        if (!this.closed) this.emit('video', p)
+      })
     } catch (e) {
       this.close(this.closed ? null : `video stream ended: ${(e as Error).message}`)
     }

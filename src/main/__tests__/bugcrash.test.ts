@@ -16,6 +16,12 @@ describe('withoutHelpers', () => {
     expect(withoutHelpers(HELPER)).toEqual([])
     expect(withoutHelpers([...HELPER, ...APP])).toEqual(APP)
   })
+  it('does not blame the app for a command-line tool', () => {
+    const tool = `12-25 09:23:54.904 14407 14407 E AndroidRuntime: FATAL EXCEPTION: main
+12-25 09:23:54.904 14407 14407 E AndroidRuntime: PID: 14407
+12-25 09:23:54.904 14407 14407 E AndroidRuntime: java.lang.IllegalStateException: UiAutomationService already registered!`.split('\n')
+    expect(withoutHelpers([...tool, ...APP])).toEqual(APP)
+  })
   it('keeps native crashes of apps', () => {
     const app = HELPER.map((l) => l.replace(/app_process \/ \S+ 5.0.1 log_level=info|app_process/, 'vn.demo.shop'))
     expect(withoutHelpers(app)).toEqual(app)

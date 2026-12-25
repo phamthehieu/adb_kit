@@ -56,8 +56,8 @@ export function lintUi({ nodes, width, height, density, image }: LintInput): UiI
     const big = area(n.b) > 0.5 * screen
 
     // 1. Touch target size (Android: ≥ 48 × 48 dp).
-    if (n.clickable && n.enabled !== false && !big && (w < 48 || h < 48)) {
-      const coveredByParent = [...anc[i]].some((a) => nodes[a].clickable && wdp(nodes[a].b) >= 48 && hdp(nodes[a].b) >= 48)
+    if (n.clickable && n.enabled !== false && !big && (Math.round(w) < 48 || Math.round(h) < 48)) {
+      const coveredByParent = [...anc[i]].some((a) => nodes[a].clickable && wdp(nodes[a].b) >= 47.5 && hdp(nodes[a].b) >= 47.5)
       if (!coveredByParent) {
         out.push({
           kind: 'target',

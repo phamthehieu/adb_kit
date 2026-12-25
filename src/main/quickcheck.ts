@@ -98,10 +98,12 @@ export class QuickCheck {
     private readonly pkg: string,
     private readonly opts: QuickOptions,
     private readonly emit: (p: QuickProgress) => void,
-    reportsRoot: string
+    reportsRoot: string,
+    /** Tells the folders of several phones apart. */
+    tag = ''
   ) {
     const stamp = new Date(this.started - new Date().getTimezoneOffset() * 60_000).toISOString().replace(/[:.]/g, '-').slice(0, 19)
-    this.dir = join(reportsRoot, `${stamp}_KIEM-TRA-NHANH_${pkg.split('.').pop()}`)
+    this.dir = join(reportsRoot, `${stamp}_KIEM-TRA-NHANH_${pkg.split('.').pop()}${tag && `_${tag}`}`)
   }
 
   stop(): void {
@@ -265,6 +267,7 @@ export class QuickCheck {
       verdict: verdictOf(base),
       html: join(this.dir, 'kiem-tra-nhanh.html'),
       screens: new Set(all.flatMap(([, x]) => [...x.screens.keys()])).size,
+      seen: [...new Set(all.flatMap(([, x]) => [...x.screens.values()].map((s) => s.title)))],
       actions: all.reduce((n, [, x]) => n + x.actions, 0),
       notes: this.notes,
       stopped: this.stopped

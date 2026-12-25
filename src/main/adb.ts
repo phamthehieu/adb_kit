@@ -268,7 +268,7 @@ export async function withNames(list: DeviceInfo[]): Promise<DeviceInfo[]> {
         const r = await shell(d.serial, 'getprop ro.product.marketname; echo @@; settings get global device_name', 5000)
         if (r.code !== 0) return d // still starting up: ask again next time
         const [market, own] = r.stdout.split('@@').map((x) => x.trim())
-        names.set(d.serial, market || (own && own !== 'null' ? own : ''))
+        names.set(d.serial, (market || (own && own !== 'null' ? own : '')).replace(/_/g, ' '))
       }
       const name = names.get(d.serial)
       return name ? { ...d, name } : d

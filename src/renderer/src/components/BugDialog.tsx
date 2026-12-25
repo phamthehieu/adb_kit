@@ -7,6 +7,7 @@ import { grabRolling, rollingEnabled, setRollingEnabled } from '../lib/rollingVi
 import { PackagePicker } from './PackagePicker'
 import { JiraBox } from './JiraBox'
 import { FixNote } from './FixNote'
+import { isIos } from '@shared/ios'
 
 export type Clip = { data: Uint8Array; startedAt: number; endedAt: number }
 
@@ -42,6 +43,8 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
   const [expected, setExpected] = useState(preset?.expected ?? '')
   const [severity, setSeverity] = useState<Severity>(() => (localStorage.getItem('bugSeverity') as Severity) || 'Trung bình')
   const [pkg, setPkg] = useState('')
+  /** An iPhone gives a picture and a video; there is no log, app list or API to read. */
+  const ios = isIos(serial)
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState<BugResult | null>(null)
   const [copied, setCopied] = useState(false)
@@ -127,7 +130,7 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
         <div className="bug-head">
           <Bug size={16} />
           <b>{result ? 'Đã tạo báo cáo lỗi' : 'Báo lỗi'}</b>
-          <span className="muted">{result ? '' : 'Ảnh, video, log và API đã được lưu ngay lúc bấm — chỉ cần mô tả lỗi'}</span>
+          <span className="muted">{result ? '' : ios ? 'Ảnh và video đã được lưu ngay lúc bấm — chỉ cần mô tả lỗi' : 'Ảnh, video, log và API đã được lưu ngay lúc bấm — chỉ cần mô tả lỗi'}</span>
           <span className="spacer" />
           <button className="iconbtn ghost" onClick={onClose} disabled={saving} title="Đóng (Esc)"><X size={14} /></button>
         </div>
@@ -158,15 +161,15 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
                 <span className={`bug-chip ${clips.length ? 'ok' : ''}`}>
                   <Video size={11} /> {clips.length ? `Video ${videoSec} giây gần nhất` : video ? 'Chưa có video (màn hình đứng yên)' : 'Không quay video'}
                 </span>
-                <span className={`bug-chip ${trail.length ? 'ok' : ''}`}>{trail.length} thao tác gần nhất</span>
-                {snap && (
+                {!ios && <span className={`bug-chip ${trail.length ? 'ok' : ''}`}>{trail.length} thao tác gần nhất</span>}
+                {snap && !ios && (
                   <span className={`bug-chip ${snap.calls ? 'ok' : ''}`} title={snap.calls ? '' : 'Chỉ đọc được API của app bản debug, hoặc khi proxy đang bật'}>
                     {snap.calls ? `${snap.calls} API${snap.failedCalls ? ` · ${snap.failedCalls} lỗi` : ''}` : 'Không có API (app không gọi, hoặc không phải bản debug)'}
                   </span>
                 )}
                 {snap?.errors ? <span className="bug-chip bad">{snap.errors} lỗi trang web (JS)</span> : null}
                 {snap?.crash ? <span className="bug-chip bad">App crash trong 3 phút qua</span> : null}
-                {snap && <span className="bug-chip ok">Log · cấu trúc màn hình</span>}
+                {snap && !ios && <span className="bug-chip ok">Log · cấu trúc màn hình</span>}
               </div>
               {snap?.activity && <div className="bug-act muted" title="Màn đang mở">{snap.activity}</div>}
             </div>
@@ -187,7 +190,7 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
                 </label>
                 <label className="grow">
                   <span>App</span>
-                  <PackagePicker serial={serial} value={pkg} onChange={setPkg} placeholder="App bị lỗi…" />
+                  {ios ? <input className="input" value={pkg} onChange={(e) => setPkg(e.target.value)} placeholder="Tên app và phiên bản, vd: My App 2.3" /> : <PackagePicker serial={serial} value={pkg} onChange={setPkg} placeholder="App bị lỗi…" />}
                 </label>
               </div>
               <label>

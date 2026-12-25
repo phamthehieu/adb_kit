@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bug, FlaskConical, HelpCircle, Smartphone, TriangleAlert, Unplug, Wifi, X, UserRound } from 'lucide-react'
 import type { DeviceDetails, DeviceInfo, InstallFlags, MirrorOptions } from '@shared/types'
 import { TopBar } from './components/TopBar'
 import { UpdateChip } from './components/UpdateBox'
 import { ScreenView, type StageStatus } from './components/ScreenView'
+import { IosPanel, IosScreen } from './components/IosScreen'
 import { LogcatPanel } from './components/LogcatPanel'
 import { FilesPanel } from './components/FilesPanel'
 import { ShellPanel } from './components/ShellPanel'
@@ -74,7 +75,9 @@ const loadOpts = (): MirrorOptions => {
 const DEFAULT_FLAGS: InstallFlags = { replace: true, downgrade: false, grant: false, test: true }
 
 export function App() {
-  const [devices, setDevices] = useState<DeviceInfo[]>([])
+  const [androids, setAndroids] = useState<DeviceInfo[] | null>(null)
+  const [iphones, setIphones] = useState<DeviceInfo[]>([])
+  const devices = useMemo(() => [...(androids ?? []), ...iphones], [androids, iphones])
   const [active, setActive] = useState<string | null>(null)
   const [details, setDetails] = useState<DeviceDetails | null>(null)
   const [panel, setPanel] = useState<Panel>('none')
@@ -112,21 +115,25 @@ export function App() {
 
   useEffect(() => {
     void window.api.adbInfo().then(setAdbInfo)
-    void window.api.listDevices().then(setDevices)
-    return window.api.onDevices(setDevices)
+    void window.api.listDevices().then(setAndroids, () => setAndroids([]))
+    void window.api.ios.list().then(setIphones)
+    const off = [window.api.onDevices(setAndroids), window.api.ios.onDevices(setIphones)]
+    return () => off.forEach((f) => f())
   }, [])
 
   // Keep a valid selection: prefer the current one, else the first ready device.
   useEffect(() => {
-    if (active && devices.some((d) => d.serial === active)) return
+    if (!androids || (active && devices.some((d) => d.serial === active))) return
     setActive(devices.find((d) => d.state === 'device')?.serial ?? devices[0]?.serial ?? null)
-  }, [devices, active])
+  }, [androids, devices, active])
 
   const device = devices.find((d) => d.serial === active)
-  const ready = device?.state === 'device'
+  const ios = device?.platform === 'ios'
+  /** An Android phone the tools can work on. */
+  const ready = device?.state === 'device' && !ios
   const readyCount = devices.filter(isReady).length
   const shown = shownPhones(devices, active, sideBySide)
-  const shownKey = shown.map((d) => d.serial).join('|')
+  const watchKey = shown.filter((d) => !d.platform).map((d) => d.serial).join('|')
   const nameOf = (serial: string): string => {
     const d = devices.find((x) => x.serial === serial)
     return d ? phoneName(d, devices) : ''
@@ -258,8 +265,8 @@ export function App() {
   // happens (the app restarts and the screen changes fast), then offer a prefilled bug report.
   const [crash, setCrash] = useState<{ e: CrashEvent; preset: BugPreset | null } | null>(null)
   useEffect(() => {
-    void window.api.crash.watch(shownKey ? shownKey.split('|') : [])
-  }, [shownKey])
+    void window.api.crash.watch(watchKey ? watchKey.split('|') : [])
+  }, [watchKey])
   useEffect(
     () =>
       window.api.crash.onEvent(async (e) => {
@@ -286,12 +293,13 @@ export function App() {
   // "Tạo báo lỗi" on a failed manual test case: open the bug dialog with the evidence captured now.
   useEffect(() => {
     const h = async (ev: Event): Promise<void> => {
-      const d = (ev as CustomEvent<{ title: string; actual: string; expected?: string }>).detail
-      const serial = activeRef.current
+      const d = (ev as CustomEvent<{ serial?: string; title: string; actual: string; expected?: string }>).detail
+      const serial = d.serial || activeRef.current
       if (!serial) return
       const [snap, clips] = await Promise.all([window.api.bug.snap(serial).catch(() => null), grabRolling(serial).catch(() => [])])
       if (!snap) return
       setBugPreset({ snap, clips, trail: recentTrail(serial).map((t) => ({ at: t.at, text: describeStep(t.step) })), title: d.title, actual: d.actual, expected: d.expected })
+      setBugSerial(serial)
       setBugOpen(true)
     }
     window.addEventListener('adbkit:report-bug', h)
@@ -322,14 +330,14 @@ export function App() {
   // F8 anywhere = report a bug (testers keep one hand on the mouse).
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'F8' && ready) {
+      if (e.key === 'F8' && (ready || ios)) {
         e.preventDefault()
         setBugOpen(true)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [ready])
+  }, [ready, ios])
 
   /** Panel changes shift the whole layout: animate them (morph) instead of jumping. */
   const go = (next: Panel | ((cur: Panel) => Panel)): void => withTransition(() => setPanel(next))
@@ -362,7 +370,9 @@ export function App() {
     )
   }
 
-  const withPanel = panel !== 'none' && panel !== 'install'
+  /** With an iPhone selected only the guide can be open; the tool comes back with the Android phone. */
+  const tool: Panel = ios && panel !== 'help' ? 'none' : panel
+  const withPanel = tool !== 'none' && tool !== 'install'
 
   return (
     <div className="app">
@@ -407,7 +417,7 @@ export function App() {
                 <Unplug size={14} /> <span className="tl">Ngắt kết nối</span>
               </button>
             )}
-            <button className="iconbtn bug-btn" data-tour="bug" disabled={!ready} onClick={() => setBugOpen(true)} title="Báo lỗi ngay: lưu ảnh, video vừa rồi, log, API và các thao tác (F8)">
+            <button className="iconbtn bug-btn" data-tour="bug" disabled={!ready && !ios} onClick={() => setBugOpen(true)} title="Báo lỗi ngay: lưu ảnh, video vừa rồi, log, API và các thao tác (F8)">
               <Bug size={14} /> Báo lỗi <kbd>F8</kbd>
             </button>
           </>
@@ -419,12 +429,12 @@ export function App() {
       </ToolBar>
 
       <div className="workspace">
-        {panel === 'help' && !ready ? (
+        {panel === 'help' && !ready && !ios ? (
           // The guide is readable even before a phone is connected.
           <ErrorBoundary key="help-full" name="Hướng dẫn" className="panel wide">
             <HelpPanel onTour={(t) => setTour(t.tour ?? null)} />
           </ErrorBoundary>
-        ) : adbInfo?.version === 'not found' ? (
+        ) : adbInfo?.version === 'not found' && !ios ? (
           <div className="empty">
             <Smartphone size={44} className="big" />
             <h2>Máy này chưa có adb</h2>
@@ -477,7 +487,7 @@ export function App() {
               </button>
             </div>
           </div>
-        ) : !ready ? (
+        ) : !ready && !ios ? (
           <div className="empty">
             <Smartphone size={44} className="big" />
             <h2>{device.state === 'unauthorized' ? 'Điện thoại chưa cho phép máy tính này' : `Đang chờ ${nameOf(device.serial)}`}</h2>
@@ -490,20 +500,35 @@ export function App() {
         ) : (
           <>
             {/* Files / Quyền / Install open on the left of the phone; the others on the right. */}
-            {panel === 'files' && frame('files', <ErrorBoundary key="files" name="Panel Tệp" className="panel wide"><FilesPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'perm' && frame('perm', <ErrorBoundary key="perm" name="Panel Quyền" className="panel wide"><PermissionsPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'install' && (
+            {tool === 'files' && frame('files', <ErrorBoundary key="files" name="Panel Tệp" className="panel wide"><FilesPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'perm' && frame('perm', <ErrorBoundary key="perm" name="Panel Quyền" className="panel wide"><PermissionsPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'install' && (
               <ErrorBoundary key="install" name="Panel Cài APK" className="panel narrow">
                 <InstallPanel apk={apk} setApk={setApk} history={history} onInstall={install} />
               </ErrorBoundary>
             )}
-            {LEFT_PANELS.includes(panel) && <Splitter onStart={startStageDrag} onDrag={(dx) => dragStage(-dx)} onEnd={saveStageW} onReset={resetStageW} />}
+            {LEFT_PANELS.includes(tool) && <Splitter onStart={startStageDrag} onDrag={(dx) => dragStage(-dx)} onEnd={saveStageW} onReset={resetStageW} />}
             <div
               className={`stages ${shown.length > 1 ? 'multi' : ''} ${withPanel ? 'compact' : ''}`}
-              style={{ '--phones': shown.length, ...(withPanel && stageW ? { flex: '0 0 auto', width: Math.max(stageW, 290 * shown.length) } : {}) } as React.CSSProperties}
+              style={{ '--phones': shown.length, ...(withPanel && stageW ? { flex: '0 0 auto', width: `min(${stageW}px, 100% - 380px)` } : {}) } as React.CSSProperties}
             >
               {shown.map((d) => (
                 <ErrorBoundary key={d.serial} name={`Màn hình ${nameOf(d.serial)}`} className="stage">
+                  {d.platform === 'ios' ? (
+                    <IosScreen
+                      serial={d.serial}
+                      name={nameOf(d.serial)}
+                      options={mirrorOptions}
+                      active={d.serial === active}
+                      onSelect={shown.length > 1 ? () => setActive(d.serial) : undefined}
+                      status={statuses[d.serial] ?? null}
+                      onStatus={(s) => setStatus(s, d.serial)}
+                      onBug={() => {
+                        setBugSerial(d.serial)
+                        setBugOpen(true)
+                      }}
+                    />
+                  ) : (
                   <ScreenView
                     serial={d.serial}
                     options={mirrorOptions}
@@ -517,32 +542,32 @@ export function App() {
                     onOpenInstall={toggle('install')}
                     onDropFiles={(paths) => void onDropFiles(paths, d.serial)}
                   />
+                  )}
                 </ErrorBoundary>
               ))}
             </div>
-            {panel === 'none' && (
-              <Launchpad onOpen={open} onHelp={() => showHelp('start')} />
-            )}
-            {RIGHT_PANELS.includes(panel) && <Splitter onStart={startStageDrag} onDrag={dragStage} onEnd={saveStageW} onReset={resetStageW} />}
-            {panel === 'logcat' && frame('logcat', <ErrorBoundary key="logcat" name="Panel Logcat" className="panel wide"><LogcatPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'shell' && frame('shell', <ErrorBoundary key="shell" name="Panel Shell" className="panel wide"><ShellPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'auto' && frame('auto', <ErrorBoundary key="auto" name="Panel Tự động test" className="panel wide"><AutomationPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'net' && frame('net', <ErrorBoundary key="net" name="Panel Mạng / API" className="panel wide"><NetworkPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'figma' && frame('figma', <ErrorBoundary key="figma" name="Panel So với Figma" className="panel wide"><FigmaPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'help' && (
+            {tool === 'none' && !ios && <Launchpad onOpen={open} onHelp={() => showHelp('start')} />}
+            {tool === 'none' && ios && <IosPanel name={nameOf(device.serial)} os={device.os} androids={(androids ?? []).filter(isReady).length} onBug={() => setBugOpen(true)} />}
+            {RIGHT_PANELS.includes(tool) && <Splitter onStart={startStageDrag} onDrag={dragStage} onEnd={saveStageW} onReset={resetStageW} />}
+            {tool === 'logcat' && frame('logcat', <ErrorBoundary key="logcat" name="Panel Logcat" className="panel wide"><LogcatPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'shell' && frame('shell', <ErrorBoundary key="shell" name="Panel Shell" className="panel wide"><ShellPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'auto' && frame('auto', <ErrorBoundary key="auto" name="Panel Tự động test" className="panel wide"><AutomationPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'net' && frame('net', <ErrorBoundary key="net" name="Panel Mạng / API" className="panel wide"><NetworkPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'figma' && frame('figma', <ErrorBoundary key="figma" name="Panel So với Figma" className="panel wide"><FigmaPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'help' && (
               <ErrorBoundary key="help" name="Hướng dẫn" className="panel wide">
                 <HelpPanel onTour={(t) => setTour(t.tour ?? null)} />
               </ErrorBoundary>
             )}
-            {panel === 'data' && frame('data', <ErrorBoundary key="data" name="Panel Dữ liệu" className="panel wide"><DataPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'req' && frame('req', <ErrorBoundary key="req" name="Panel Tài liệu yêu cầu" className="panel wide"><ReqPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'perf' && frame('perf', <ErrorBoundary key="perf" name="Panel Hiệu năng" className="panel wide"><PerfPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'push' && frame('push', <ErrorBoundary key="push" name="Panel Thông báo" className="panel wide"><PushPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'desk' && frame('desk', <ErrorBoundary key="desk" name="Panel Bảng theo dõi" className="panel wide"><DeskPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'quick' && frame('quick', <ErrorBoundary key="quick" name="Kiểm tra nhanh" className="panel wide"><QuickPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'stress' && frame('stress', <ErrorBoundary key="stress" name="Panel Độ bền" className="panel wide"><StressPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'check' && frame('check', <ErrorBoundary key="check" name="Panel Soát UI" className="panel wide"><CheckPanel serial={device.serial} /></ErrorBoundary>)}
-            {panel === 'mini' &&
+            {tool === 'data' && frame('data', <ErrorBoundary key="data" name="Panel Dữ liệu" className="panel wide"><DataPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'req' && frame('req', <ErrorBoundary key="req" name="Panel Tài liệu yêu cầu" className="panel wide"><ReqPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'perf' && frame('perf', <ErrorBoundary key="perf" name="Panel Hiệu năng" className="panel wide"><PerfPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'push' && frame('push', <ErrorBoundary key="push" name="Panel Thông báo" className="panel wide"><PushPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'desk' && frame('desk', <ErrorBoundary key="desk" name="Panel Bảng theo dõi" className="panel wide"><DeskPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'quick' && frame('quick', <ErrorBoundary key="quick" name="Kiểm tra nhanh" className="panel wide"><QuickPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'stress' && frame('stress', <ErrorBoundary key="stress" name="Panel Độ bền" className="panel wide"><StressPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'check' && frame('check', <ErrorBoundary key="check" name="Panel Soát UI" className="panel wide"><CheckPanel serial={device.serial} /></ErrorBoundary>)}
+            {tool === 'mini' &&
               frame(
                 'mini',
                 <ErrorBoundary key="mini" name="Panel Miniapp" className="panel wide">
@@ -574,7 +599,7 @@ export function App() {
         />
       )}
 
-      {bugOpen && device && ready && (
+      {bugOpen && device && (ready || ios) && (
         <ErrorBoundary name="Báo lỗi" className="bug-backdrop">
           <BugDialog
             serial={bugSerial ?? device.serial}
