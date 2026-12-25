@@ -131,8 +131,8 @@ export class QuickCheck {
 
   /** API errors and JavaScript errors the background watcher saw since the check started. */
   private collect(): void {
-    for (const c of recentCalls(this.pkg)) if (c.startedAt >= this.started && callFailed(c)) this.calls.set(c.id, c)
-    for (const e of recentErrors(this.pkg)) if (e.at >= this.started && e.kind !== 'network') this.jsErrors.add(e.message.split('\n')[0].slice(0, 200))
+    for (const c of recentCalls(this.serial, this.pkg)) if (c.startedAt >= this.started && callFailed(c)) this.calls.set(c.id, c)
+    for (const e of recentErrors(this.serial, this.pkg)) if (e.at >= this.started && e.kind !== 'network') this.jsErrors.add(e.message.split('\n')[0].slice(0, 200))
   }
 
   private async walk(id: QuickPhaseId, minutes: number): Promise<void> {

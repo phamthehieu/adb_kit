@@ -1,16 +1,14 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, shell as eShell } from 'electron'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve as resolvePath } from 'node:path'
-import { adb, adbBinary, adbPath, adbVersion, deviceDetails, installPlatformTools, listDevices, q, setOwnToolsDir, shell } from './adb'
+import { adb, adbBinary, adbPath, adbVersion, deviceDetails, installPlatformTools, listDevices, q, setOwnToolsDir, shell, withNames } from './adb'
 
 // ADB Kit's own platform-tools copy (downloaded on demand) lives in the user data folder.
 setOwnToolsDir(app.getPath('userData'))
 setStateRoot(join(app.getPath('userData'), 'appstates'))
 setProxyRoot(join(app.getPath('userData'), 'proxy'))
 import { ScrcpySession } from './scrcpy'
-import { ReplayBuffer } from './replay'
-import { VideoGate } from './videoGate'
-import { Msg, simple } from '../shared/control'
+import { MirrorHub, type MirrorSource } from './mirrors'
 import { checkForUpdate, downloadUpdate, initUpdater, installUpdate, updateInfo } from './updater'
 import { proxyDevicesSeen, proxyStatus, pushProxyCa, setProxyRoot, startPhoneProxy, stopPhoneProxy } from './proxyPhone'
 import { deskDevicesSeen, deskSnapshot, deskStatus, setDeskApk, setDeskConfig, setDeskHelper, startDesk, stopDesk, uninstallDeskApp } from './desk'
@@ -77,7 +75,7 @@ import {
   push,
   removePath
 } from './services'
-import type { CmdResult, DeviceInfo, InstallFlags, MirrorOptions, MirrorStatus } from '../shared/types'
+import type { CmdResult, DeviceInfo, InstallFlags, MirrorOptions } from '../shared/types'
 
 let win: BrowserWindow | null = null
 const send = (channel: string, ...args: unknown[]): void => {
@@ -98,7 +96,7 @@ async function pollDevices(): Promise<void> {
   if (polling) return
   polling = true
   try {
-    const list = await listDevices()
+    const list = await withNames(await listDevices())
     const json = JSON.stringify(list)
     if (json !== lastDevices) {
       lastDevices = json
@@ -119,28 +117,41 @@ if (!process.argv.includes('--run')) setInterval(pollDevices, 1500)
 
 /* -------------------------------------------------------------- mirroring */
 
-let mirror: ScrcpySession | null = null
-let mirrorOpts: MirrorOptions | null = null
-/** Last seconds of video for bug reports, and the switch that spares a window nobody sees. */
-let replay: ReplayBuffer | null = null
-let replayOn = true
-let gate: VideoGate | null = null
 const windowHidden = (): boolean => !win || win.isDestroyed() || win.isMinimized() || !win.isVisible()
-const setStatus = (s: MirrorStatus): void => send('mirror:status', s)
+const mirrors = new MirrorHub<MirrorSource>({
+  create: (serial, opts) => new ScrcpySession(serial, jarPath, opts),
+  hidden: windowHidden,
+  onVideo: (serial, p) => send('mirror:video', serial, p),
+  onAudio: (serial, pcm) => send('mirror:audio', serial, pcm),
+  onStatus: (serial, s) => send('mirror:status', serial, s),
+  onNotice: (serial, text) => send('mirror:notice', serial, text),
+  onClipboard: async (text) => {
+    try {
+      if (text && (await clipboard.readText()) !== text) await clipboard.writeText(text)
+    } catch {
+      /* the PC clipboard can be locked by another app for a moment; just skip this copy */
+    }
+  }
+})
+/** The mirror of this phone, for tools that send touches through it. */
+const sessionOf = (serial: string): ScrcpySession | null => {
+  const s = mirrors.get(serial)
+  return s instanceof ScrcpySession ? s : null
+}
 
 // "Show touches" and "sleep on close" are done with adb, never as scrcpy-server arguments:
 // as server args they crashed the Samsung S9's H.264 encoder (see scrcpy.ts).
 const stress = new Stress(new StressStore(join(app.getPath('userData'), 'stress-state.json')))
-/** Serial of the phone whose "show touches" this mirror switched on (so we switch it back). */
-let touchesOnFor: string | null = null
+/** Phones whose "show touches" the mirror switched on (so we switch it back). */
+const touchesOn = new Set<string>()
 
 async function applyMirrorExtras(serial: string, opts: MirrorOptions): Promise<void> {
   try {
-    if (opts.showTouches === true && touchesOnFor !== serial) {
-      if ((await stress.apply(serial, 'touches', 'on')).ok) touchesOnFor = serial
-    } else if (opts.showTouches !== true && touchesOnFor === serial) {
+    if (opts.showTouches === true && !touchesOn.has(serial)) {
+      if ((await stress.apply(serial, 'touches', 'on')).ok) touchesOn.add(serial)
+    } else if (opts.showTouches !== true && touchesOn.has(serial)) {
       await stress.apply(serial, 'touches', 'off') // restores the value recorded before we changed it
-      touchesOnFor = null
+      touchesOn.delete(serial)
     }
   } catch {
     /* cosmetic option: never let it break the mirror */
@@ -148,21 +159,20 @@ async function applyMirrorExtras(serial: string, opts: MirrorOptions): Promise<v
 }
 
 /** The user closed the mirror (not a restart): undo show-touches and optionally sleep the phone. */
-async function endMirror(): Promise<void> {
-  const serial = mirror?.serial ?? null
-  const opts = mirrorOpts
-  stopMirror()
-  if (!serial) return
+async function endMirror(serial: string): Promise<void> {
+  const opts = mirrors.options(serial)
+  mirrors.stop(serial)
+  if (!opts) return
   // The renderer also calls stop() right before every restart (new bitrate, rotation…). If a new
   // session begins straight away this is not a real close: leave the phone alone.
   await new Promise((r) => setTimeout(r, 800))
-  if (mirror) return
+  if (mirrors.get(serial)) return
   try {
-    if (touchesOnFor === serial) {
+    if (touchesOn.has(serial)) {
       await stress.apply(serial, 'touches', 'off')
-      touchesOnFor = null
+      touchesOn.delete(serial)
     }
-    if (opts?.powerOffOnClose === true) {
+    if (opts.powerOffOnClose === true) {
       const w = await shell(serial, 'dumpsys power | grep -m1 mWakefulness=', 8000)
       if (/mWakefulness=Awake/.test(w.stdout)) await shell(serial, 'input keyevent 223', 8000) // KEYCODE_SLEEP
     }
@@ -172,62 +182,7 @@ async function endMirror(): Promise<void> {
 }
 
 async function startMirror(serial: string, opts: MirrorOptions): Promise<void> {
-  stopMirror()
-  mirrorOpts = opts
-  const session = new ScrcpySession(serial, jarPath, opts)
-  mirror = session
-  const buffer = new ReplayBuffer(opts.codec === 'h265' ? 'h265' : 'h264')
-  buffer.setEnabled(replayOn)
-  replay = buffer
-  const videoGate = new VideoGate(
-    (p) => send('mirror:video', p),
-    () => session.sendControl(simple(Msg.ResetVideo))
-  )
-  videoGate.setPaused(windowHidden())
-  gate = videoGate
-  setStatus({ state: 'starting', serial })
-  session.on('video', (p) => {
-    if (process.env.ADBKIT_DEBUG && !(p.kind === 'frame' && !p.key))
-      console.log('[mirror]', p.kind, p.kind === 'session' ? `${p.width}x${p.height}` : `${p.data.length}B`, mirror === session)
-    if (mirror !== session) return
-    buffer.push(p)
-    videoGate.push(p)
-  })
-  session.on('ready', (name) => {
-    if (mirror === session) setStatus({ state: 'running', serial, deviceName: name })
-  })
-  session.on('audio', (pcm) => {
-    if (mirror === session) send('mirror:audio', pcm)
-  })
-  session.on('notice', (text) => {
-    if (mirror === session) send('mirror:notice', text)
-  })
-  session.on('clipboard', async (text) => {
-    try {
-      if (mirror === session && text && (await clipboard.readText()) !== text) await clipboard.writeText(text)
-    } catch {
-      /* the PC clipboard can be locked by another app for a moment; just skip this copy */
-    }
-  })
-  session.on('closed', (reason) => {
-    if (mirror !== session) return
-    mirror = null
-    setStatus(reason ? { state: 'error', serial, message: reason } : { state: 'idle' })
-  })
-  try {
-    await session.start()
-    if (mirror === session) void applyMirrorExtras(serial, opts)
-  } catch (e) {
-    session.close((e as Error).message)
-  }
-}
-
-function stopMirror(): void {
-  const m = mirror
-  mirror = null
-  replay = null
-  gate = null
-  m?.close()
+  if (await mirrors.start(serial, opts)) void applyMirrorExtras(serial, opts)
 }
 
 /* ------------------------------------------------------------ IPC handlers */
@@ -343,7 +298,7 @@ function registerSuiteIpc(): void {
   ipcMain.handle('suite:run-multi', async (_e, serials: string[], suite: Suite, opts: RunOptions) => {
     if (runner || suiteRunner || multiRun || explorer || quick) throw new Error('Đang có test chạy')
     if (serials.length < 1) throw new Error('Chưa chọn máy nào')
-    const m = new MultiRun(serials, suite, opts, () => mirror, (ev) => send('multi:event', ev), reportsRoot(), templatesDir)
+    const m = new MultiRun(serials, suite, opts, sessionOf, (ev) => send('multi:event', ev), reportsRoot(), templatesDir)
     multiRun = m
     try {
       await withoutCapture(() => m.run())
@@ -354,7 +309,7 @@ function registerSuiteIpc(): void {
   ipcMain.handle('suite:stop-multi', () => multiRun?.stop())
   ipcMain.handle('suite:run', async (_e, serial: string, suite: Suite, opts: RunOptions) => {
     if (runner || suiteRunner || multiRun || explorer || quick) throw new Error('Đang có test chạy')
-    const s = new SuiteRunner(serial, suite, opts, () => mirror, (ev) => send('suite:event', ev), reportsRoot(), templatesDir)
+    const s = new SuiteRunner(serial, suite, opts, () => sessionOf(serial), (ev) => send('suite:event', ev), reportsRoot(), templatesDir)
     suiteRunner = s
     try {
       await withoutCapture(() => s.run())
@@ -471,7 +426,7 @@ async function startCapture(serial: string, pkg: string): Promise<void> {
   const devNow = Number((await shell(serial, 'date +%s')).stdout.trim()) * 1000 || Date.now()
   if (mine !== captureSeq) return // another app was chosen meanwhile
   // Native apps (OkHttp + Chucker) have no WebView to inspect: read Chucker's database.
-  const chk = new ChuckerWatcher(serial, pkg, { onCall: (c) => (netQueue.push(c), noteCall(pkg, c)), onInfo: (m) => send('net:info', m) }, Date.now() - 1000)
+  const chk = new ChuckerWatcher(serial, pkg, { onCall: (c) => (netQueue.push(c), noteCall(serial, pkg, c)), onInfo: (m) => send('net:info', m) }, Date.now() - 1000)
   liveChucker = chk
   const chkReady = chk.start().catch(() => false)
   const insp = new WebViewInspector(
@@ -481,7 +436,7 @@ async function startCapture(serial: string, pkg: string): Promise<void> {
     {
       onCall: (c) => {
         netQueue.push(c)
-        noteCall(pkg, c)
+        noteCall(serial, pkg, c)
       },
       onInfo: (m) => {
         if (m !== NO_WEB) return send('net:info', m)
@@ -492,7 +447,7 @@ async function startCapture(serial: string, pkg: string): Promise<void> {
         })
       },
       onError: (e) => {
-        noteError(pkg, e)
+        noteError(serial, pkg, e)
         if (e.kind !== 'network') send('net:info', `⚠ ${e.kind === 'exception' ? 'Lỗi JS' : e.kind}: ${e.message}`)
       }
     },
@@ -564,7 +519,7 @@ function registerInspectIpc(): void {
   registerReportsIpc()
   ipcMain.handle('net:start', (_e, serial: string, pkg: string) => startCapture(serial, pkg))
   ipcMain.handle('proxy:start', (_e, serial: string, decrypt: boolean) =>
-    startPhoneProxy(serial, decrypt, { onCall: (c) => (netQueue.push(c), noteCall('', c)), onInfo: (m) => send('net:info', m) })
+    startPhoneProxy(serial, decrypt, { onCall: (c) => (netQueue.push(c), noteCall(serial, '', c)), onInfo: (m) => send('net:info', m) })
   )
   ipcMain.handle('proxy:stop', () => stopPhoneProxy())
   ipcMain.handle('proxy:status', () => proxyStatus())
@@ -734,43 +689,48 @@ function registerDevConfIpc(): void {
   ipcMain.handle('net:profile', (_e, p: NetProfile | null) => liveNet?.setProfile(p))
 }
 
-/* Background crash / ANR watch for the device on screen (outside test runs too). */
-let bgCrash: { serial: string; w: CrashWatcher } | null = null
+/* Background crash / ANR watch for the phones on screen (outside test runs too). */
+const bgCrash = new Map<string, CrashWatcher>()
 function registerCrashIpc(): void {
-  ipcMain.handle('crash:watch', (_e, serial: string | null) => {
-    if (bgCrash?.serial === serial) return
-    bgCrash?.w.stop()
-    bgCrash = null
-    if (!serial) return
-    const last = new Map<string, number>()
-    const w = new CrashWatcher(serial, (c: Crash) => {
-      // A crash loop fires again and again: one notice per app every 30 s is enough.
-      const key = `${c.type}|${c.pkg}`
-      if (Date.now() - (last.get(key) ?? 0) < 30_000) return
-      last.set(key, Date.now())
-      send('crash:event', { serial, type: c.type, pkg: c.pkg, summary: c.summary, lines: c.lines.slice(0, 40), at: Date.now() })
-    }, true)
-    bgCrash = { serial, w }
+  ipcMain.handle('crash:watch', (_e, serials: string[]) => {
+    for (const [s, w] of bgCrash) {
+      if (serials.includes(s)) continue
+      w.stop()
+      bgCrash.delete(s)
+    }
+    for (const serial of serials) {
+      if (bgCrash.has(serial)) continue
+      const last = new Map<string, number>()
+      const w = new CrashWatcher(serial, (c: Crash) => {
+        // A crash loop fires again and again: one notice per app every 30 s is enough.
+        const key = `${c.type}|${c.pkg}`
+        if (Date.now() - (last.get(key) ?? 0) < 30_000) return
+        last.set(key, Date.now())
+        send('crash:event', { serial, type: c.type, pkg: c.pkg, summary: c.summary, lines: c.lines.slice(0, 40), at: Date.now() })
+      }, true)
+      bgCrash.set(serial, w)
+    }
   })
-  app.on('will-quit', () => bgCrash?.w.stop())
+  app.on('will-quit', () => bgCrash.forEach((w) => w.stop()))
 }
 
 /* Manual screen recording (screenrecord on the phone → MP4 in Videos/ADB Kit). */
-let manualRec: { serial: string; rec: ScreenRecorder; dir: string; started: number } | null = null
+const manualRec = new Map<string, { rec: ScreenRecorder; dir: string; started: number }>()
 function registerRecordIpc(): void {
   ipcMain.handle('rec:start', (_e, serial: string) => {
-    if (manualRec) throw new Error('Đang quay rồi')
+    if (manualRec.has(serial)) throw new Error('Đang quay rồi')
     const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().replace(/[:.]/g, '-').slice(0, 19)
-    const dir = join(app.getPath('videos'), 'ADB Kit', `quay-${stamp}`)
+    const dir = join(app.getPath('videos'), 'ADB Kit', `quay-${stamp}-${serial.replace(/[^\w-]+/g, '_').slice(-6)}`)
     mkdirSync(dir, { recursive: true })
     const rec = new ScreenRecorder(serial, dir)
     rec.start()
-    manualRec = { serial, rec, dir, started: Date.now() }
-    return manualRec.started
+    const started = Date.now()
+    manualRec.set(serial, { rec, dir, started })
+    return started
   })
-  ipcMain.handle('rec:stop', async () => {
-    const r = manualRec
-    manualRec = null
+  ipcMain.handle('rec:stop', async (_e, serial: string) => {
+    const r = manualRec.get(serial)
+    manualRec.delete(serial)
     if (!r) return null
     const files = await r.rec.stop()
     if (!files.length) {
@@ -779,7 +739,7 @@ function registerRecordIpc(): void {
     }
     return join(r.dir, files[0])
   })
-  app.on('will-quit', () => void manualRec?.rec.stop())
+  app.on('will-quit', () => manualRec.forEach((r) => void r.rec.stop()))
 }
 
 /* App data (debuggable apps) and one-time codes. */
@@ -960,7 +920,7 @@ function registerAutomationIpc(): void {
 
   ipcMain.handle('auto:run', async (_e, serial: string, script: Script, opts: RunOptions) => {
     if (runner || suiteRunner || multiRun || explorer || quick) throw new Error('Đang có test chạy')
-    const r = new Runner(serial, script, opts, () => mirror, (ev) => send('auto:event', ev), reportsRoot())
+    const r = new Runner(serial, script, opts, () => sessionOf(serial), (ev) => send('auto:event', ev), reportsRoot())
     runner = r
     try {
       await withoutCapture(() => r.run())
@@ -1040,7 +1000,7 @@ function registerIpc(): void {
     return { path, version: await adbVersion() }
   })
   ipcMain.handle('devices:list', async () => {
-    const list: DeviceInfo[] = await listDevices()
+    const list: DeviceInfo[] = await withNames(await listDevices())
     lastDevices = JSON.stringify(list)
     return list
   })
@@ -1085,13 +1045,11 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('mirror:start', (_e, serial: string, opts: MirrorOptions) => startMirror(serial, opts))
-  ipcMain.handle('mirror:stop', () => endMirror())
-  ipcMain.handle('mirror:replay', () => replay?.clips() ?? [])
-  ipcMain.on('mirror:replay-on', (_e, on: boolean) => {
-    replayOn = on
-    replay?.setEnabled(on)
-  })
-  ipcMain.on('mirror:control', (_e, bytes: Uint8Array) => mirror?.sendControl(bytes))
+  ipcMain.handle('mirror:stop', (_e, serial: string) => endMirror(serial))
+  ipcMain.on('mirror:focus', (_e, serial: string | null) => mirrors.focus(serial))
+  ipcMain.handle('mirror:replay', (_e, serial?: string) => mirrors.clips(serial))
+  ipcMain.on('mirror:replay-on', (_e, on: boolean) => mirrors.setReplay(on))
+  ipcMain.on('mirror:control', (_e, bytes: Uint8Array, serial?: string) => mirrors.control(bytes, serial))
 
   // Auto-rotate would immediately undo a manual rotation (the phone lying flat reads as portrait),
   // so switch it off before asking scrcpy to rotate. Returns whether it was on.
@@ -1198,8 +1156,10 @@ function createWindow(): void {
   // Ctrl + / Ctrl − / Ctrl 0 used to zoom the whole page (shrinking every panel to a few pixels
   // with no way to bring it back except Ctrl+0). They now zoom the phone mirror instead, and the
   // page itself stays at 100%.
-  win.webContents.setVisualZoomLevelLimits(1, 1)
-  win.webContents.on('did-finish-load', () => win?.webContents.setZoomLevel(0)) // undo a stuck page zoom
+  win.webContents.on('did-finish-load', () => {
+    win?.webContents.setZoomLevel(0) // undo a stuck page zoom
+    void win?.webContents.setVisualZoomLevelLimits(1, 1) // rejected while there is no page yet
+  })
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return
     const dir = input.key === '+' || input.key === '=' ? 'in' : input.key === '-' || input.key === '_' ? 'out' : input.key === '0' ? 'reset' : null
@@ -1210,7 +1170,7 @@ function createWindow(): void {
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
   // Pictures for a minimized or hidden window are not decoded at all.
-  const visibility = (): void => gate?.setPaused(windowHidden())
+  const visibility = (): void => mirrors.visibility()
   for (const ev of ['minimize', 'restore', 'hide', 'show'] as const) win.on(ev as 'show', visibility)
   win.on('closed', () => (win = null))
 }
@@ -1246,18 +1206,18 @@ app.whenReady().then(async () => {
 let quitCleaned = false
 app.on('before-quit', (e) => {
   // Give the phone its settings back (and sleep it if asked) before the process exits.
-  const mirrorCleanup = !!mirror && (!!touchesOnFor || !!mirrorOpts?.powerOffOnClose)
-  if (!quitCleaned && (mirrorCleanup || proxyStatus() || deskStatus())) {
+  const toEnd = mirrors.serials().filter((s) => touchesOn.has(s) || mirrors.options(s)?.powerOffOnClose)
+  if (!quitCleaned && (toEnd.length || proxyStatus() || deskStatus())) {
     e.preventDefault()
     quitCleaned = true
     // The phone must not keep a proxy that dies with this process.
-    void Promise.allSettled([mirrorCleanup ? endMirror() : null, stopPhoneProxy(), stopDesk('quit')]).finally(() => app.quit())
+    void Promise.allSettled([...toEnd.map(endMirror), stopPhoneProxy(), stopDesk('quit')]).finally(() => app.quit())
     return
   }
   runner?.stop()
   suiteRunner?.stop()
   void liveNet?.stop()
-  stopMirror()
+  mirrors.stopAll()
   logcat.stop()
   term.stop()
 })

@@ -14,29 +14,34 @@ import type { DeviceDetails } from '../shared/types'
 
 type Err = Omit<WebError, 'step' | 'iteration'>
 const KEEP_MS = 5 * 60_000
-const calls = new Map<string, { pkg: string; c: NetCall }>()
-const errors: { pkg: string; e: Err }[] = []
+const calls = new Map<string, { serial: string; pkg: string; c: NetCall }>()
+const errors: { serial: string; pkg: string; e: Err }[] = []
 
-/** Remember a call seen by the live network watcher (same id = updated call). */
-export function noteCall(pkg: string, c: NetCall): void {
-  calls.delete(c.id) // re-insert so the map stays in update order
-  calls.set(c.id, { pkg, c })
+/** Remember a call seen by the live network watcher (same phone and id = updated call). */
+export function noteCall(serial: string, pkg: string, c: NetCall): void {
+  const k = `${serial}|${c.id}`
+  calls.delete(k) // re-insert so the map stays in update order
+  calls.set(k, { serial, pkg, c })
   if (calls.size > 800) for (const k of [...calls.keys()].slice(0, calls.size - 800)) calls.delete(k)
 }
 
-export function noteError(pkg: string, e: Err): void {
-  errors.push({ pkg, e })
+export function noteError(serial: string, pkg: string, e: Err): void {
+  errors.push({ serial, pkg, e })
   if (errors.length > 200) errors.splice(0, errors.length - 200)
 }
 
-export const recentCalls = (pkg: string | null): NetCall[] => {
+/** Only what this phone did: another one may be running the same app. */
+export const recentCalls = (serial: string, pkg: string | null): NetCall[] => {
   const since = Date.now() - KEEP_MS
   // '' = seen by the proxy, which cannot tell which app made the call.
-  return [...calls.values()].filter((x) => (!pkg || !x.pkg || x.pkg === pkg) && x.c.startedAt >= since).map((x) => x.c).sort((a, b) => a.startedAt - b.startedAt)
+  return [...calls.values()]
+    .filter((x) => x.serial === serial && (!pkg || !x.pkg || x.pkg === pkg) && x.c.startedAt >= since)
+    .map((x) => x.c)
+    .sort((a, b) => a.startedAt - b.startedAt)
 }
-export const recentErrors = (pkg: string | null): Err[] => {
+export const recentErrors = (serial: string, pkg: string | null): Err[] => {
   const since = Date.now() - KEEP_MS
-  return errors.filter((x) => (!pkg || x.pkg === pkg) && x.e.at >= since).map((x) => x.e)
+  return errors.filter((x) => x.serial === serial && (!pkg || x.pkg === pkg) && x.e.at >= since).map((x) => x.e)
 }
 
 /* ------------------------------------------------------------------ snapshot */
@@ -79,8 +84,8 @@ export async function snapBug(serial: string, reportsRoot: string): Promise<BugS
   // Crash buffer: an older crash belongs to an earlier test, not to this report.
   const crashText = withoutHelpers(recentLines(crash.stdout, at, 3 * 60_000)).join('\n').trim()
   const id = basename(dir)
-  const callList = recentCalls(pkg)
-  const errList = recentErrors(pkg)
+  const callList = recentCalls(serial, pkg)
+  const errList = recentErrors(serial, pkg)
   snaps.set(id, { serial, dir, at, pkg, activity, device, logcat: log.stdout, crash: crashText, calls: callList, errors: errList })
   return {
     id,
@@ -146,8 +151,8 @@ export async function saveBug(id: string, input: BugInput): Promise<BugResult> {
   ])
   const version = /versionName=(\S+)/.exec(ver.stdout)?.[1] ?? ''
   // The snapshot's call list was for the foreground app; refresh it if the tester picked another.
-  const callList = pkg && pkg !== s.pkg ? recentCalls(pkg).filter((c) => c.startedAt <= s.at.getTime()) : s.calls
-  const errList = pkg && pkg !== s.pkg ? recentErrors(pkg) : s.errors
+  const callList = pkg && pkg !== s.pkg ? recentCalls(s.serial, pkg).filter((c) => c.startedAt <= s.at.getTime()) : s.calls
+  const errList = pkg && pkg !== s.pkg ? recentErrors(s.serial, pkg) : s.errors
 
   const all = s.logcat.split(/\r?\n/)
   const pidSet = new Set(pids.map(String))

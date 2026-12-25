@@ -43,7 +43,7 @@ function useFill(serial: string): { fill: (p: Probe, f: ReqField) => Promise<voi
     } catch (e) {
       // Accented text and no WebView input found: paste through the mirror's clipboard.
       if (/[^\x20-\x7e]/.test(p.value)) {
-        window.api.mirror.control(setClipboard(p.value, true))
+        window.api.mirror.control(setClipboard(p.value, true), serial)
         setMsg('Đã dán qua clipboard vào ô đang chọn (cần đang mở màn hình phản chiếu)')
       } else setMsg((e as Error).message)
     }

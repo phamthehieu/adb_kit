@@ -16,15 +16,15 @@ import {
   Volume2,
   X
 } from 'lucide-react'
-import type { MirrorOptions, MirrorStatus } from '@shared/types'
-import { AudioPlayer } from '../lib/audio'
-import { H264Player } from '../lib/player'
-import { Action, Key, Msg, displayPower, getClipboard, keycode, scroll, sendKey as rawSendKey, setClipboard, simple, text, touch } from '../lib/control'
-import { autoStore, emitAction, inspectAt, record, useAutoState } from '../lib/automation'
+import type { MirrorOptions } from '@shared/types'
+import { useMirror } from '../lib/useMirror'
+import { Action, Key, Msg, displayPower, getClipboard, scroll, sendKey as rawSendKey, setClipboard, simple, text, touch } from '../lib/control'
+import { autoStore, drivenByTest, emitAction as rawEmitAction, inspectAt, mayFollowClick, record as rawRecord, useAutoState } from '../lib/automation'
 import { LoginButton } from './LoginButton'
 import { MaskLayer } from './MaskLayer'
 import { FixNote } from './FixNote'
 import { fillOtp, otpStore, useOtp } from '../lib/otp'
+import type { Step } from '@shared/automation'
 
 const KEY_NAMES: Record<number, string> = {
   [Key.HOME]: 'Home',
@@ -53,45 +53,22 @@ const META_CTRL = 0x3000
 const KEYCODE_A = 29
 const KEYCODE_Z = 54
 
-/** Press a key with modifiers held. Not recorded: scripts only store plain keys. */
-function sendKeyMeta(code: number, meta: number): void {
-  window.api.mirror.control(keycode(Action.Down, code, meta))
-  window.api.mirror.control(keycode(Action.Up, code, meta))
-}
-
-/**
- * Type text on the phone. InjectText only handles plain ASCII (Android must map each char to a
- * key), so anything else (Vietnamese letters…) is pasted through the phone's clipboard.
- */
-function typeText(s: string): void {
-  if (!s) return
-  window.api.mirror.control(/^[\x20-\x7e]*$/.test(s) ? text(s) : setClipboard(s, true))
-  emitAction()
-  record({ type: 'text', text: s })
-}
-
-/** Send a key and, when recording, add it to the script. */
-function sendKey(code: number): void {
-  rawSendKey(code)
-  emitAction()
-  record({ type: 'key', code, name: KEY_NAMES[code] ?? `Key ${code}` })
-}
-
 const r3 = (v: number): number => Math.round(v * 1000) / 1000
 
-type Status = { text: string; error?: boolean; path?: string } | null
+export type StageStatus = { text: string; error?: boolean; path?: string } | null
 
 interface Props {
   serial: string
   options: MirrorOptions
-  /** A side panel is open: keep the phone column narrow (unless landscape). */
-  compact: boolean
-  /** Column width chosen with the splitter (px), only while compact. */
-  width?: number
+  /** The tools work on this phone (always true when it is the only one on screen). */
+  active: boolean
+  /** Several phones on screen: its name, and what a click on it does. */
+  name?: string
+  onSelect?: () => void
   screenOff: boolean
   onToggleScreenOff: () => void
-  status: Status
-  onStatus: (s: Status) => void
+  status: StageStatus
+  onStatus: (s: StageStatus) => void
   onOpenInstall: () => void
   onDropFiles: (paths: string[]) => void
 }
@@ -117,125 +94,75 @@ const BEZEL = 6 // .phone padding, px
 const SIDES = 2 * (30 + 12) // two button columns + gaps beside the phone, px
 
 export function ScreenView(props: Props) {
-  const { serial, options, compact, width, screenOff, onToggleScreenOff, status, onStatus, onOpenInstall, onDropFiles } = props
+  const { serial, options, active, name, onSelect, screenOff, onToggleScreenOff, status, onStatus, onOpenInstall, onDropFiles } = props
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const phoneRef = useRef<HTMLDivElement>(null)
-  const playerRef = useRef<H264Player | null>(null)
   const pressed = useRef(false)
-  const [mirror, setMirror] = useState<MirrorStatus>({ state: 'idle' })
-  const [hasFrame, setHasFrame] = useState(false)
-  const [fps, setFps] = useState(0)
   const [dragOver, setDragOver] = useState(false)
-  const [restartKey, setRestartKey] = useState(0)
-  const [dims, setDims] = useState({ w: 1080, h: 2220 }) // device stream size
   const [box, setBox] = useState({ w: 0, h: 0 }) // space available for the phone
   const [zoom, setZoom] = useState(1) // 1 = fit the window; Ctrl+wheel or the buttons change it
   const [rotating, setRotating] = useState(false)
   const auto = useAutoState()
-  const otp = useOtp().offer
+  const offer = useOtp().offer
+  const otp = active ? offer : null
   /** Manual input is locked while a test drives the device (unless the tester allowed it). */
-  const locked = auto.running && !auto.unlocked
+  const locked = drivenByTest(auto, serial) && !auto.unlocked
+  const recording = active && auto.recording
+  const inspecting = active && auto.inspecting
 
   // Latest values for callbacks that live inside the long-running effect.
   const screenOffRef = useRef(screenOff)
   screenOffRef.current = screenOff
-  const dimsRef = useRef(dims)
-  dimsRef.current = dims
+
+  // Input goes to this phone, whichever one the tools are on. Only the phone the tools are on
+  // feeds the script being recorded and the watchers that react to "the tester did something".
+  const activeRef = useRef(active)
+  activeRef.current = active
+  const control = useCallback((bytes: Uint8Array) => window.api.mirror.control(bytes, serial), [serial])
+  const emitAction = (): void => {
+    if (activeRef.current) rawEmitAction()
+  }
+  const record = (step: Step): void => rawRecord(serial, step, activeRef.current)
+  /** Press a key with modifiers held. Not recorded: scripts only store plain keys. */
+  const sendKeyMeta = (code: number, meta: number): void => rawSendKey(serial, code, meta)
+  /**
+   * Type text on the phone. InjectText only handles plain ASCII (Android must map each char to a
+   * key), so anything else (Vietnamese letters…) is pasted through the phone's clipboard.
+   */
+  const typeText = (s: string): void => {
+    if (!s) return
+    control(/^[\x20-\x7e]*$/.test(s) ? text(s) : setClipboard(s, true))
+    emitAction()
+    record({ type: 'text', text: s })
+  }
+  /** Send a key and, when recording, add it to the script. */
+  const sendKey = (code: number): void => {
+    rawSendKey(serial, code)
+    emitAction()
+    record({ type: 'key', code, name: KEY_NAMES[code] ?? `Key ${code}` })
+  }
 
   /** Re-apply "display off" — Android turns the panel back on after power key, rotation, etc. */
   const reapplyScreenOff = useCallback((delay = 400) => {
     if (!screenOffRef.current) return
     window.setTimeout(() => {
-      if (screenOffRef.current) window.api.mirror.control(displayPower(false))
+      if (screenOffRef.current) control(displayPower(false))
     }, delay)
-  }, [])
+  }, [control])
 
-  // The stream dies whenever the phone re-enumerates on USB (e.g. switching USB tethering on or
-  // off). Reconnect on our own with a growing delay instead of leaving a frozen last frame.
-  const retries = useRef(0)
-  // A different phone gets its own full set of retries (the previous one may have used them up).
-  useEffect(() => {
-    retries.current = 0
-  }, [serial])
-  useEffect(() => {
-    if (mirror.state === 'running') {
-      retries.current = 0
-      return
-    }
-    if (mirror.state !== 'error' || retries.current >= 8) return
-    const t = window.setTimeout(() => {
-      retries.current++
-      setRestartKey((k) => k + 1)
-    }, Math.min(10_000, 1500 * 2 ** retries.current))
-    return () => window.clearTimeout(t)
-  }, [mirror])
-
-  // Start mirroring whenever the device or the stream options change.
-  useEffect(() => {
-    const canvas = canvasRef.current!
-    setHasFrame(false)
-    const player = new H264Player(
-      canvas,
-      (w, h) => {
-        setDims({ w, h })
-        reapplyScreenOff() // a new session (rotation, encoder reset) may have lit the panel
-      },
-      () => setHasFrame(true),
-      options.codec === 'h265' ? 'h265' : 'h264',
-      () =>
-        onStatus({
-          text: 'Máy tính này không giải mã được H.265. Hãy chọn lại H.264 trong cài đặt ở góc trên bên phải.',
-          error: true
-        })
-    )
-    playerRef.current = player
-    const offVideo = window.api.mirror.onVideo((p) => player.push(p))
-    const sound = options.audio === true ? new AudioPlayer() : null
-    const offAudio = window.api.mirror.onAudio((pcm) => sound?.push(pcm))
-    const offNotice = window.api.mirror.onNotice((text) => onStatus({ text, error: true }))
-    let alive = true
-    let stillTimer = 0
-    const offStatus = window.api.mirror.onStatus((s) => {
-      setMirror(s)
-      if (s.state !== 'running') return
-      reapplyScreenOff(0)
-      // Some encoders emit nothing until the screen changes; show a screencap meanwhile.
-      stillTimer = window.setTimeout(async () => {
-        if (!alive || player.hasVideo) return
-        try {
-          const png = await window.api.screencap(serial)
-          const bmp = await createImageBitmap(new Blob([png as BlobPart], { type: 'image/png' }))
-          if (alive && !player.hasVideo) {
-            player.showStill(bmp)
-            setHasFrame(true)
-          }
-          bmp.close()
-        } catch {
-          /* keep waiting for the stream */
-        }
-      }, 600)
-    })
-    void window.api.mirror.start(serial, options)
-    const t = setInterval(() => setFps(player.fps), 1000)
-    return () => {
-      alive = false
-      clearTimeout(stillTimer)
-      clearInterval(t)
-      offVideo()
-      offAudio()
-      offNotice()
-      sound?.dispose()
-      offStatus()
-      player.dispose()
-      playerRef.current = null
-      void window.api.mirror.stop() // scrcpy-server turns the display back on when it exits
-    }
-  }, [serial, options.maxSize, options.bitRate, options.maxFps, options.clipboardSync, options.codec, options.audio, options.source, options.showTouches, options.powerOffOnClose, restartKey, reapplyScreenOff])
+  const { status: mirror, hasFrame, fps, dims, player: playerRef, restart, gaveUp } = useMirror(serial, options, canvasRef, {
+    active,
+    onNotice: (t) => onStatus({ text: t, error: true }),
+    onSession: () => reapplyScreenOff(), // a new session (rotation, encoder reset) may have lit the panel
+    still: () => window.api.screencap(serial)
+  })
+  const dimsRef = useRef(dims)
+  dimsRef.current = dims
 
   // Toggling the setting while mirroring.
   useEffect(() => {
-    if (mirror.state === 'running') window.api.mirror.control(displayPower(!screenOff))
+    if (mirror.state === 'running') control(displayPower(!screenOff))
   }, [screenOff]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Track the space available so the phone always fits, portrait or landscape.
@@ -268,9 +195,10 @@ export function ScreenView(props: Props) {
   // Ctrl + / Ctrl − / Ctrl 0 (forwarded by the main process) zoom the mirror.
   useEffect(
     () =>
-      window.api.mirror.onZoom((dir) =>
+      window.api.mirror.onZoom((dir) => {
+        if (!activeRef.current) return
         setZoom((z) => (dir === 'reset' ? 1 : Math.min(4, Math.max(0.5, +(dir === 'in' ? z * 1.25 : z / 1.25).toFixed(3)))))
-      ),
+      }),
     []
   )
   const cssW = Math.max(0, Math.floor(dims.w * scale))
@@ -319,18 +247,18 @@ export function ScreenView(props: Props) {
     const d = toDevice(e)
     if (!d) return
     // Inspector: pick, don't touch. Alt + click still reaches the phone (to navigate while inspecting).
-    if (auto.inspecting && !e.altKey) return inspectAt(d.x / d.w, d.y / d.h)
+    if (inspecting && !e.altKey) return inspectAt(d.x / d.w, d.y / d.h)
     pressed.current = true
     gesture.current = { x: d.x / d.w, y: d.y / d.h, t: performance.now() }
     e.currentTarget.setPointerCapture(e.pointerId)
     moveDot(e, true)
-    window.api.mirror.control(touch(Action.Down, d.x, d.y, d.w, d.h))
+    control(touch(Action.Down, d.x, d.y, d.w, d.h))
   }
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>): void => {
     if (!pressed.current) return
     moveDot(e, true)
     const d = toDevice(e)
-    if (d) window.api.mirror.control(touch(Action.Move, d.x, d.y, d.w, d.h))
+    if (d) control(touch(Action.Move, d.x, d.y, d.w, d.h))
   }
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>): void => {
     if (!pressed.current) return
@@ -338,7 +266,7 @@ export function ScreenView(props: Props) {
     moveDot(e, false)
     const d = toDevice(e)
     if (!d) return
-    window.api.mirror.control(touch(Action.Up, d.x, d.y, d.w, d.h))
+    control(touch(Action.Up, d.x, d.y, d.w, d.h))
     emitAction()
     // Turn the finished gesture into a script step.
     const g = gesture.current
@@ -356,7 +284,7 @@ export function ScreenView(props: Props) {
     const d = toDevice(e)
     if (!d) return
     const unit = e.deltaMode === 1 ? 3 : 100 // lines vs pixels per notch
-    window.api.mirror.control(scroll(d.x, d.y, d.w, d.h, -e.deltaX / unit, -e.deltaY / unit))
+    control(scroll(d.x, d.y, d.w, d.h, -e.deltaX / unit, -e.deltaY / unit))
     emitAction()
     const dy = Math.round(-e.deltaY / unit)
     if (dy) record({ type: 'scroll', x: r3(d.x / d.w), y: r3(d.y / d.h), dy })
@@ -367,7 +295,7 @@ export function ScreenView(props: Props) {
       e.preventDefault()
       void navigator.clipboard.readText().then((t) => {
         if (!t) return
-        window.api.mirror.control(setClipboard(t, true))
+        control(setClipboard(t, true))
         record({ type: 'text', text: t })
       })
       return
@@ -375,7 +303,7 @@ export function ScreenView(props: Props) {
     // Ctrl+C / Ctrl+X: copy (or cut) the phone's current selection onto the PC clipboard.
     if ((e.ctrlKey || e.metaKey) && !e.altKey && ['c', 'x'].includes(e.key.toLowerCase())) {
       e.preventDefault()
-      window.api.mirror.control(getClipboard(e.key.toLowerCase() === 'x' ? 'cut' : 'copy'))
+      control(getClipboard(e.key.toLowerCase() === 'x' ? 'cut' : 'copy'))
       return
     }
     if (e.altKey) return
@@ -464,7 +392,7 @@ export function ScreenView(props: Props) {
       } else {
         setRecAt(0)
         onStatus({ text: 'Đang lưu video…' })
-        const path = await window.api.rec.stop()
+        const path = await window.api.rec.stop(serial)
         if (path) onStatus({ text: `Đã lưu video: ${path}`, path })
       }
     } catch (err) {
@@ -482,7 +410,7 @@ export function ScreenView(props: Props) {
     const before = dimsRef.current
     const target = before.w > before.h ? 'dọc' : 'ngang'
     const wasAuto = await window.api.disableAutoRotate(serial)
-    window.api.mirror.control(simple(Msg.RotateDevice))
+    control(simple(Msg.RotateDevice))
     onStatus({ text: `Đang xoay sang ${target}…` })
     // The stream reports the new size via a session packet; check whether it actually changed.
     window.setTimeout(() => {
@@ -514,13 +442,23 @@ export function ScreenView(props: Props) {
   }
 
   const running = mirror.state === 'running' || hasFrame
-  const ctl = (type: Msg) => () => window.api.mirror.control(simple(type))
+  const ctl = (type: Msg) => () => control(simple(type))
 
   return (
     <div
-      className={`stage ${compact ? (landscape ? 'compact-land' : 'compact') : ''}`}
-      style={compact && width ? { flex: '0 0 auto', width } : undefined}
+      className={`stage ${landscape ? 'land' : ''} ${onSelect ? (active ? 'on' : 'off') : ''}`}
+      // Before the click itself is handled, so that a tap both reaches the phone and moves the tools.
+      onPointerDownCapture={() => {
+        if (onSelect && !active && mayFollowClick(autoStore.get())) onSelect()
+      }}
     >
+      {name && (
+        <div className="stage-name" title={active ? 'Các công cụ đang làm việc với máy này' : 'Bấm vào máy này để các công cụ chuyển sang nó'}>
+          <span className={`dot ${mirror.state === 'running' ? '' : 'warn'}`} />
+          <b>{name}</b>
+          {active && <span className="stage-sel">đang chọn</span>}
+        </div>
+      )}
       {running && (
         <div className="fps">
           {screenOff && <span className="badge">màn hình máy đang tắt</span>}
@@ -548,7 +486,7 @@ export function ScreenView(props: Props) {
         </div>
 
           <div
-            className={`phone ${dragOver ? 'drop' : ''} ${auto.inspecting ? 'inspecting' : ''} ${auto.recording ? 'recording' : ''}`}
+            className={`phone ${dragOver ? 'drop' : ''} ${inspecting ? 'inspecting' : ''} ${recording ? 'recording' : ''}`}
             ref={phoneRef}
             tabIndex={0}
             contentEditable="plaintext-only"
@@ -576,7 +514,7 @@ export function ScreenView(props: Props) {
               onAuxClick={(e) => e.preventDefault()}
             />
             {options.showTouches === true && <div ref={dotRef} className="touch-dot" />}
-            {auto.highlight && (
+            {active && auto.highlight && (
               <div
                 className="hl"
                 style={{
@@ -587,16 +525,16 @@ export function ScreenView(props: Props) {
                 }}
               />
             )}
-            {auto.recording && <div className="rec-badge">● REC</div>}
+            {recording && <div className="rec-badge">● REC</div>}
             {recAt > 0 && (
               <div className="rec-badge video">
                 ● QUAY {Math.floor(recSec / 60)}:{String(recSec % 60).padStart(2, '0')}
               </div>
             )}
-            {auto.maskEdit && (
+            {active && auto.maskEdit && (
               <MaskLayer key={auto.maskEdit.index} initial={auto.maskEdit.masks} left={BEZEL} top={BEZEL} width={cssW} height={cssH} />
             )}
-            {auto.activeCutout && (
+            {active && auto.activeCutout && (
               <div className={`screen-cutout cutout-${auto.activeCutout.replace('cutout_', '')}`} />
             )}
             {locked && (
@@ -614,9 +552,9 @@ export function ScreenView(props: Props) {
                 {mirror.state === 'error' ? (
                   <>
                     <b>Màn hình điện thoại đã ngắt</b>
-                    <span>{retries.current < 8 ? 'Đang tự kết nối lại… (điện thoại có thể vừa đổi chế độ USB)' : 'Đã thử lại nhiều lần mà chưa được.'}</span>
-                    {retries.current >= 8 && <FixNote text={mirror.message ?? ''} />}
-                    <button className="iconbtn" onClick={() => setRestartKey((k) => k + 1)}>
+                    <span>{!gaveUp ? 'Đang tự kết nối lại… (điện thoại có thể vừa đổi chế độ USB)' : 'Đã thử lại nhiều lần mà chưa được.'}</span>
+                    {gaveUp && <FixNote text={mirror.message ?? ''} />}
+                    <button className="iconbtn" onClick={restart}>
                       <RefreshCw size={13} /> Thử lại
                     </button>
                   </>

@@ -96,17 +96,20 @@ const api = {
   screencap: (serial: string): Promise<Uint8Array> => invoke('device:screencap', serial),
   reveal: (path: string): Promise<void> => invoke('os:reveal', path),
 
+  /** Every event says which phone it is about: several can be on screen. */
   mirror: {
     start: (serial: string, opts: MirrorOptions): Promise<void> => invoke('mirror:start', serial, opts),
-    stop: (): Promise<void> => invoke('mirror:stop'),
-    control: (bytes: Uint8Array): void => ipcRenderer.send('mirror:control', bytes),
-    onVideo: (cb: (p: VideoPacket) => void) => on('mirror:video', cb),
+    stop: (serial: string): Promise<void> => invoke('mirror:stop', serial),
+    /** The phone the tools work on; `control` and `replay` without a serial mean this one. */
+    focus: (serial: string | null): void => ipcRenderer.send('mirror:focus', serial),
+    control: (bytes: Uint8Array, serial?: string): void => ipcRenderer.send('mirror:control', bytes, serial),
+    onVideo: (cb: (serial: string, p: VideoPacket) => void) => on('mirror:video', cb),
     /** The last seconds of the screen as MP4 clips (oldest first). */
-    replay: (): Promise<{ data: Uint8Array; startedAt: number; endedAt: number }[]> => invoke('mirror:replay'),
+    replay: (serial?: string): Promise<{ data: Uint8Array; startedAt: number; endedAt: number }[]> => invoke('mirror:replay', serial),
     setReplay: (on: boolean): void => ipcRenderer.send('mirror:replay-on', on),
-    onStatus: (cb: (s: MirrorStatus) => void) => on('mirror:status', cb),
-    onAudio: (cb: (pcm: Uint8Array) => void) => on('mirror:audio', cb),
-    onNotice: (cb: (text: string) => void) => on('mirror:notice', cb),
+    onStatus: (cb: (serial: string, s: MirrorStatus) => void) => on('mirror:status', cb),
+    onAudio: (cb: (serial: string, pcm: Uint8Array) => void) => on('mirror:audio', cb),
+    onNotice: (cb: (serial: string, text: string) => void) => on('mirror:notice', cb),
     /** Ctrl + / Ctrl − / Ctrl 0, forwarded by the main process (page zoom is disabled). */
     onZoom: (cb: (dir: 'in' | 'out' | 'reset') => void) => on('ui:zoom', cb)
   },
@@ -282,7 +285,7 @@ const api = {
     resetScreen: (serial: string): Promise<{ ok: boolean; message: string }> => invoke('figma:reset-screen', serial)
   },
   crash: {
-    watch: (serial: string | null): Promise<void> => invoke('crash:watch', serial),
+    watch: (serials: string[]): Promise<void> => invoke('crash:watch', serials),
     onEvent: (cb: (e: CrashEvent) => void) => on('crash:event', cb)
   },
   data: {
@@ -312,7 +315,7 @@ const api = {
   },
   rec: {
     start: (serial: string): Promise<number> => invoke('rec:start', serial),
-    stop: (): Promise<string | null> => invoke('rec:stop')
+    stop: (serial: string): Promise<string | null> => invoke('rec:stop', serial)
   },
   matrix: {
     apply: (serial: string, presetId: string): Promise<{ ok: boolean; message: string }> => invoke('matrix:apply', serial, presetId),

@@ -4,6 +4,7 @@ import type { ChildProcess } from 'node:child_process'
 import { adb, adbSpawn } from './adb'
 import type { MirrorOptions, VideoPacket } from '../shared/types'
 import { buildScrcpyPlan } from '../shared/scrcpyArgs'
+import { Msg, simple } from '../shared/control'
 
 /** Must match the bundled resources/scrcpy-server exactly (server checks it). */
 export const SCRCPY_VERSION = '5.0.1'
@@ -305,6 +306,10 @@ ${this.serverLog.trim()}`))
 
   sendControl(bytes: Uint8Array): void {
     if (this.control && !this.control.destroyed) this.control.write(bytes)
+  }
+
+  requestKey(): void {
+    this.sendControl(simple(Msg.ResetVideo))
   }
 
   get isOpen(): boolean {

@@ -258,6 +258,24 @@ export function parseDevices(text: string): DeviceInfo[] {
   return out
 }
 
+/** "POCO C75" instead of "2410FPCC5G"; asked once per phone. */
+const names = new Map<string, string>()
+export async function withNames(list: DeviceInfo[]): Promise<DeviceInfo[]> {
+  return Promise.all(
+    list.map(async (d) => {
+      if (d.state !== 'device') return d
+      if (!names.has(d.serial)) {
+        const r = await shell(d.serial, 'getprop ro.product.marketname; echo @@; settings get global device_name', 5000)
+        if (r.code !== 0) return d // still starting up: ask again next time
+        const [market, own] = r.stdout.split('@@').map((x) => x.trim())
+        names.set(d.serial, market || (own && own !== 'null' ? own : ''))
+      }
+      const name = names.get(d.serial)
+      return name ? { ...d, name } : d
+    })
+  )
+}
+
 export async function deviceDetails(serial: string): Promise<DeviceDetails> {
   const sep = '@@'
   const cmd = [

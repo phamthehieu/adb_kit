@@ -7,6 +7,6 @@ import { emitAction } from './automation'
  */
 export async function typeOnPhone(serial: string, t: string): Promise<void> {
   if (/^[\x20-\x7e]*$/.test(t)) await window.api.typeText(serial, t)
-  else window.api.mirror.control(setClipboard(t, true))
+  else window.api.mirror.control(setClipboard(t, true), serial)
   emitAction()
 }

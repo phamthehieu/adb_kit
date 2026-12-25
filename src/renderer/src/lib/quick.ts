@@ -22,7 +22,7 @@ export async function startQuick(serial: string, pkg: string, minutes: number, a
     window.api.quick.onProgress((progress) => quickStore.set({ progress }))
   }
   quickStore.set({ running: true, stopping: false, progress: null, result: null, error: '' })
-  autoStore.set({ running: true, unlocked: false, recording: false, inspecting: false, highlight: null })
+  autoStore.set({ running: true, runOn: [serial], unlocked: false, recording: false, inspecting: false, highlight: null })
   try {
     quickStore.set({ result: await window.api.quick.start(serial, pkg, { minutes, avoid }) })
   } catch (e) {

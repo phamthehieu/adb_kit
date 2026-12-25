@@ -2,6 +2,8 @@ export interface DeviceInfo {
   serial: string
   state: string // device | unauthorized | offline | ...
   model: string
+  /** What its owner calls it ("POCO C75", "Galaxy S9"), once the phone has told us. */
+  name?: string
   product?: string
   transport: 'usb' | 'wifi'
 }

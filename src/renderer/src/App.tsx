@@ -3,7 +3,7 @@ import { Bug, FlaskConical, HelpCircle, Smartphone, TriangleAlert, Unplug, Wifi,
 import type { DeviceDetails, DeviceInfo, InstallFlags, MirrorOptions } from '@shared/types'
 import { TopBar } from './components/TopBar'
 import { UpdateChip } from './components/UpdateBox'
-import { ScreenView } from './components/ScreenView'
+import { ScreenView, type StageStatus } from './components/ScreenView'
 import { LogcatPanel } from './components/LogcatPanel'
 import { FilesPanel } from './components/FilesPanel'
 import { ShellPanel } from './components/ShellPanel'
@@ -13,9 +13,10 @@ import { FigmaPanel } from './components/FigmaPanel'
 import { MiniAppPanel } from './components/MiniAppPanel'
 import { BugDialog, type BugPreset } from './components/BugDialog'
 import { ApiLabModal } from './components/ApiLabModal'
-import { autoStore, recentTrail, useAutoState } from './lib/automation'
+import { autoStore, drivenByTest, recentTrail, useAutoState } from './lib/automation'
 import { grabRolling } from './lib/rollingVideo'
 import { describeStep } from '@shared/automation'
+import { isReady, optionsFor, phoneName, shownPhones } from '@shared/multi'
 import type { CrashEvent } from '../../preload'
 import { CheckPanel } from './components/CheckPanel'
 import { DataPanel } from './components/DataPanel'
@@ -51,7 +52,6 @@ import { FIX_EVENT } from './components/FixNote'
 
 const LEFT_PANELS: Panel[] = ['files', 'perm']
 const RIGHT_PANELS: Panel[] = ['quick', 'logcat', 'shell', 'auto', 'net', 'figma', 'mini', 'check', 'help', 'data', 'req', 'stress', 'perf', 'push', 'desk']
-type Status = { text: string; error?: boolean; path?: string } | null
 
 const DEFAULT_OPTS: MirrorOptions = { maxSize: 1024, bitRate: 4_000_000, maxFps: 30 }
 const loadOpts = (): MirrorOptions => {
@@ -79,23 +79,35 @@ export function App() {
   const [details, setDetails] = useState<DeviceDetails | null>(null)
   const [panel, setPanel] = useState<Panel>('none')
   const [options, setOptions] = useState<MirrorOptions>(loadOpts)
-  const [status, setStatus] = useState<Status>(null)
+  /** The line under each phone. */
+  const [statuses, setStatuses] = useState<Record<string, StageStatus>>({})
   const [apk, setApk] = useState<string | null>(null)
   const [history, setHistory] = useState<InstallRecord[]>([])
   const [adbInfo, setAdbInfo] = useState<{ path: string; version: string } | null>(null)
   const [busyWifi, setBusyWifi] = useState(false)
   const [adbBusy, setAdbBusy] = useState(false)
-  const [screenOff, setScreenOff] = useState(() => localStorage.getItem('screenOff') === '1')
-
-  const toggleScreenOff = (): void => {
-    const next = !screenOff
-    localStorage.setItem('screenOff', next ? '1' : '0')
-    setScreenOff(next)
-    setStatus({
-      text: next
-        ? 'Đã tắt màn hình điện thoại — vẫn điều khiển được từ đây. Màn hình sẽ sáng lại khi đóng ADB Kit.'
-        : 'Đã bật lại màn hình điện thoại'
-    })
+  const [sideBySide, setSideBySide] = useState(() => localStorage.getItem('sideBySide') === '1')
+  const activeRef = useRef(active)
+  activeRef.current = active
+  /** Without a serial: the phone the tools work on. */
+  const setStatus = (s: StageStatus, serial = activeRef.current): void => {
+    if (serial) setStatuses((all) => ({ ...all, [serial]: s }))
+  }
+  // Phones whose own screen is kept dark while mirrored ('screenOff' = the choice from before each phone had its own).
+  const [dark, setDark] = useState<Record<string, boolean>>({})
+  const isDark = (serial: string): boolean => dark[serial] ?? (localStorage.getItem(`screenOff:${serial}`) ?? localStorage.getItem('screenOff')) === '1'
+  const toggleScreenOff = (serial: string): void => {
+    const next = !isDark(serial)
+    localStorage.setItem(`screenOff:${serial}`, next ? '1' : '0')
+    setDark((d) => ({ ...d, [serial]: next }))
+    setStatus(
+      {
+        text: next
+          ? 'Đã tắt màn hình điện thoại — vẫn điều khiển được từ đây. Màn hình sẽ sáng lại khi đóng ADB Kit.'
+          : 'Đã bật lại màn hình điện thoại'
+      },
+      serial
+    )
   }
 
   useEffect(() => {
@@ -112,10 +124,24 @@ export function App() {
 
   const device = devices.find((d) => d.serial === active)
   const ready = device?.state === 'device'
+  const readyCount = devices.filter(isReady).length
+  const shown = shownPhones(devices, active, sideBySide)
+  const shownKey = shown.map((d) => d.serial).join('|')
+  const nameOf = (serial: string): string => {
+    const d = devices.find((x) => x.serial === serial)
+    return d ? phoneName(d, devices) : ''
+  }
+  const mirrorOptions = optionsFor(options, shown.length)
+  const toggleSideBySide = (): void => {
+    localStorage.setItem('sideBySide', sideBySide ? '0' : '1')
+    withTransition(() => setSideBySide(!sideBySide))
+  }
+  // Input and recordings without an address belong to the phone the tools are on.
+  useEffect(() => window.api.mirror.focus(active), [active])
 
   useEffect(() => {
     setDetails(null)
-    setStatus(null)
+    if (shown.length < 2) setStatus(null)
     if (active && ready) void window.api.details(active).then(setDetails)
   }, [active, ready])
 
@@ -124,30 +150,30 @@ export function App() {
     setOptions(o)
   }
 
-  const lastApk = useRef<{ path: string; flags: InstallFlags } | null>(null)
+  const lastApk = useRef<{ path: string; flags: InstallFlags; serial: string } | null>(null)
   /** `replacing`: app to uninstall first, when the new build cannot go over it. */
-  const install = async (path: string, flags: InstallFlags, replacing = ''): Promise<void> => {
-    if (!active) return
-    lastApk.current = { path, flags }
+  const install = async (path: string, flags: InstallFlags, replacing = '', serial = active): Promise<void> => {
+    if (!serial) return
+    lastApk.current = { path, flags, serial }
     const name = path.split(/[\\/]/).pop() ?? path
     const at = new Date().toLocaleTimeString()
     setHistory((h) => [{ name, ok: null, output: '', at }, ...h].slice(0, 20))
-    setStatus({ text: `Đang cài ${name}…` })
-    const r = replacing ? await window.api.apk.reinstall(active, path, replacing, flags) : await window.api.apk.install(active, path, flags)
+    setStatus({ text: `Đang cài ${name}…` }, serial)
+    const r = replacing ? await window.api.apk.reinstall(serial, path, replacing, flags) : await window.api.apk.install(serial, path, flags)
     setHistory((h) => [{ name, ok: r.ok, output: r.output, at }, ...h.slice(1)])
-    if (r.ok) forgetCatalog(active)
-    setStatus(r.ok ? { text: `Đã cài APK: ${name}` } : { text: `Cài thất bại: ${name} — ${r.output.split('\n').find((l) => /Failure|INSTALL_/.test(l)) ?? r.output.split('\n').pop()}`, error: true })
+    if (r.ok) forgetCatalog(serial)
+    setStatus(r.ok ? { text: `Đã cài APK: ${name}` } : { text: `Cài thất bại: ${name} — ${r.output.split('\n').find((l) => /Failure|INSTALL_/.test(l)) ?? r.output.split('\n').pop()}`, error: true }, serial)
   }
 
   // The button next to an install error: try again in the way that works.
   const fixInstall = async (fix: string, raw: string): Promise<void> => {
     const last = lastApk.current
     if (!last) return
-    if (fix === 'install-older') return install(last.path, { ...last.flags, downgrade: true })
+    if (fix === 'install-older') return install(last.path, { ...last.flags, downgrade: true }, '', last.serial)
     const pkg = clashingApp(raw)
     if (fix !== 'install-clean' || !pkg) return
     const ok = await ask(`Gỡ ${appName(pkg)} rồi cài bản mới?\n\nDữ liệu của app trên điện thoại (đăng nhập, cài đặt) sẽ mất.`, { danger: true, ok: 'Gỡ và cài lại' })
-    if (ok) await install(last.path, last.flags, pkg)
+    if (ok) await install(last.path, last.flags, pkg, last.serial)
   }
   const fixRef = useRef(fixInstall)
   fixRef.current = fixInstall
@@ -161,15 +187,14 @@ export function App() {
   }, [])
 
   // Files dropped on the phone: APKs get installed, anything else goes to /sdcard/Download.
-  const onDropFiles = async (paths: string[]): Promise<void> => {
-    if (!active) return
+  const onDropFiles = async (paths: string[], serial: string): Promise<void> => {
     const apks = paths.filter((p) => p.toLowerCase().endsWith('.apk'))
     const others = paths.filter((p) => !p.toLowerCase().endsWith('.apk'))
-    for (const a of apks) await install(a, DEFAULT_FLAGS)
+    for (const a of apks) await install(a, DEFAULT_FLAGS, '', serial)
     if (others.length) {
-      setStatus({ text: `Đang chép ${others.length} tệp vào /sdcard/Download…` })
-      const r = await window.api.files.push(active, others, '/sdcard/Download')
-      setStatus(r.ok ? { text: `Đã chép ${others.length} tệp vào /sdcard/Download` } : { text: r.output, error: true })
+      setStatus({ text: `Đang chép ${others.length} tệp vào /sdcard/Download…` }, serial)
+      const r = await window.api.files.push(serial, others, '/sdcard/Download')
+      setStatus(r.ok ? { text: `Đã chép ${others.length} tệp vào /sdcard/Download` } : { text: r.output, error: true }, serial)
     }
   }
 
@@ -186,9 +211,9 @@ export function App() {
   const [stageW, setStageW] = useState<number | null>(() => Number(localStorage.getItem('stageW')) || null)
   const stageW0 = useRef(0)
   const startStageDrag = (): void => {
-    stageW0.current = document.querySelector<HTMLElement>('.workspace > .stage')?.offsetWidth ?? 480
+    stageW0.current = document.querySelector<HTMLElement>('.workspace > .stages')?.offsetWidth ?? 480
   }
-  const dragStage = (dx: number): void => setStageW(Math.round(Math.max(300, Math.min(window.innerWidth - 380, stageW0.current + dx))))
+  const dragStage = (dx: number): void => setStageW(Math.round(Math.max(290 * Math.max(1, shown.length), Math.min(window.innerWidth - 380, stageW0.current + dx))))
   const saveStageW = (): void => setStageW((w) => (localStorage.setItem('stageW', String(w ?? '')), w))
   const resetStageW = (): void => {
     localStorage.removeItem('stageW')
@@ -203,7 +228,7 @@ export function App() {
   useEffect(() => {
     if (!active || !ready) return
     // A quick check that was cut off (cable out, ADB Kit closed) left big text or dark mode on.
-    void window.api.quick.restore(active).then((done) => done && setStatus({ text: 'Đã trả cỡ chữ và chế độ sáng tối về như trước lần kiểm tra nhanh bị ngắt' }), () => {})
+    void window.api.quick.restore(active).then((done) => done && setStatus({ text: 'Đã trả cỡ chữ và chế độ sáng tối về như trước lần kiểm tra nhanh bị ngắt' }, active), () => {})
     return watchTarget(active)
   }, [active, ready])
   useEffect(() => {
@@ -225,28 +250,28 @@ export function App() {
 
   const [bugOpen, setBugOpen] = useState(false)
   const [bugPreset, setBugPreset] = useState<BugPreset | undefined>()
+  /** Phone the report is about when it is not the selected one (a crash on the other phone). */
+  const [bugSerial, setBugSerial] = useState<string | null>(null)
   const [apiLabOpen, setApiLabOpen] = useState(false)
 
-  // Background crash / ANR watch for the phone on screen: freeze the evidence the moment it
+  // Background crash / ANR watch for the phones on screen: freeze the evidence the moment it
   // happens (the app restarts and the screen changes fast), then offer a prefilled bug report.
   const [crash, setCrash] = useState<{ e: CrashEvent; preset: BugPreset | null } | null>(null)
-  const activeRef = useRef(active)
-  activeRef.current = active
   useEffect(() => {
-    void window.api.crash.watch(ready && active ? active : null)
-  }, [active, ready])
+    void window.api.crash.watch(shownKey ? shownKey.split('|') : [])
+  }, [shownKey])
   useEffect(
     () =>
       window.api.crash.onEvent(async (e) => {
         // During a test run the runner records crashes in its own report.
-        if (autoStore.get().running || e.serial !== activeRef.current) return
-        const [snap, clips] = await Promise.all([window.api.bug.snap(e.serial).catch(() => null), grabRolling().catch(() => [])])
+        if (drivenByTest(autoStore.get(), e.serial)) return
+        const [snap, clips] = await Promise.all([window.api.bug.snap(e.serial).catch(() => null), grabRolling(e.serial).catch(() => [])])
         const kind = e.type === 'anr' ? 'ANR (treo)' : e.type === 'native' ? 'Crash native' : 'Crash'
         const preset: BugPreset | null = snap
           ? {
               snap,
               clips,
-              trail: recentTrail().map((t) => ({ at: t.at, text: describeStep(t.step) })),
+              trail: recentTrail(e.serial).map((t) => ({ at: t.at, text: describeStep(t.step) })),
               title: `[${kind}] ${e.pkg}: ${e.summary}`.slice(0, 160),
               actual: `App ${e.pkg} bị ${kind.toLowerCase()} lúc ${new Date(e.at).toLocaleTimeString('vi-VN')}.\n${e.summary}\n\n${e.lines.slice(0, 15).join('\n')}`
             }
@@ -264,9 +289,9 @@ export function App() {
       const d = (ev as CustomEvent<{ title: string; actual: string; expected?: string }>).detail
       const serial = activeRef.current
       if (!serial) return
-      const [snap, clips] = await Promise.all([window.api.bug.snap(serial).catch(() => null), grabRolling().catch(() => [])])
+      const [snap, clips] = await Promise.all([window.api.bug.snap(serial).catch(() => null), grabRolling(serial).catch(() => [])])
       if (!snap) return
-      setBugPreset({ snap, clips, trail: recentTrail().map((t) => ({ at: t.at, text: describeStep(t.step) })), title: d.title, actual: d.actual, expected: d.expected })
+      setBugPreset({ snap, clips, trail: recentTrail(serial).map((t) => ({ at: t.at, text: describeStep(t.step) })), title: d.title, actual: d.actual, expected: d.expected })
       setBugOpen(true)
     }
     window.addEventListener('adbkit:report-bug', h)
@@ -279,6 +304,7 @@ export function App() {
   const reportCrash = (): void => {
     if (!crash?.preset) return
     setBugPreset(crash.preset)
+    setBugSerial(crash.e.serial)
     setCrash(null)
     setBugOpen(true)
   }
@@ -336,6 +362,8 @@ export function App() {
     )
   }
 
+  const withPanel = panel !== 'none' && panel !== 'install'
+
   return (
     <div className="app">
       <TopBar
@@ -344,6 +372,8 @@ export function App() {
         onSelect={setActive}
         options={options}
         onOptions={changeOptions}
+        sideBySide={sideBySide}
+        onSideBySide={toggleSideBySide}
         extra={
           <>
             <UpdateChip />
@@ -450,7 +480,7 @@ export function App() {
         ) : !ready ? (
           <div className="empty">
             <Smartphone size={44} className="big" />
-            <h2>{device.state === 'unauthorized' ? 'Điện thoại chưa cho phép máy tính này' : `Đang chờ ${device.model}`}</h2>
+            <h2>{device.state === 'unauthorized' ? 'Điện thoại chưa cho phép máy tính này' : `Đang chờ ${nameOf(device.serial)}`}</h2>
             <p>
               {device.state === 'unauthorized'
                 ? 'Mở khóa điện thoại và bấm Cho phép ở hộp thoại “Cho phép gỡ lỗi USB?”.'
@@ -468,20 +498,28 @@ export function App() {
               </ErrorBoundary>
             )}
             {LEFT_PANELS.includes(panel) && <Splitter onStart={startStageDrag} onDrag={(dx) => dragStage(-dx)} onEnd={saveStageW} onReset={resetStageW} />}
-            <ErrorBoundary name="Màn hình điện thoại" className="stage">
-              <ScreenView
-                serial={device.serial}
-                options={options}
-                width={panel !== 'none' && panel !== 'install' ? (stageW ?? undefined) : undefined}
-                compact={panel !== 'none' && panel !== 'install'}
-                screenOff={screenOff}
-                onToggleScreenOff={toggleScreenOff}
-                status={status}
-                onStatus={setStatus}
-                onOpenInstall={toggle('install')}
-                onDropFiles={onDropFiles}
-              />
-            </ErrorBoundary>
+            <div
+              className={`stages ${shown.length > 1 ? 'multi' : ''} ${withPanel ? 'compact' : ''}`}
+              style={{ '--phones': shown.length, ...(withPanel && stageW ? { flex: '0 0 auto', width: Math.max(stageW, 290 * shown.length) } : {}) } as React.CSSProperties}
+            >
+              {shown.map((d) => (
+                <ErrorBoundary key={d.serial} name={`Màn hình ${nameOf(d.serial)}`} className="stage">
+                  <ScreenView
+                    serial={d.serial}
+                    options={mirrorOptions}
+                    active={d.serial === active}
+                    name={shown.length > 1 ? nameOf(d.serial) : undefined}
+                    onSelect={shown.length > 1 ? () => setActive(d.serial) : undefined}
+                    screenOff={isDark(d.serial)}
+                    onToggleScreenOff={() => toggleScreenOff(d.serial)}
+                    status={statuses[d.serial] ?? null}
+                    onStatus={(s) => setStatus(s, d.serial)}
+                    onOpenInstall={toggle('install')}
+                    onDropFiles={(paths) => void onDropFiles(paths, d.serial)}
+                  />
+                </ErrorBoundary>
+              ))}
+            </div>
             {panel === 'none' && (
               <Launchpad onOpen={open} onHelp={() => showHelp('start')} />
             )}
@@ -539,9 +577,10 @@ export function App() {
       {bugOpen && device && ready && (
         <ErrorBoundary name="Báo lỗi" className="bug-backdrop">
           <BugDialog
-            serial={device.serial}
+            serial={bugSerial ?? device.serial}
             preset={bugPreset}
             onClose={() => {
+              setBugSerial(null)
               setBugOpen(false)
               setBugPreset(undefined)
             }}
@@ -557,6 +596,7 @@ export function App() {
           <div className="ct-body">
             <b>
               {crash.e.type === 'anr' ? 'App bị treo (ANR)' : 'App vừa bị crash'}: {name(crash.e.pkg)}
+              {readyCount > 1 && ` · ${nameOf(crash.e.serial)}`}
             </b>
             <span title={crash.e.summary}>{crash.e.summary}</span>
             <span className="muted">

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, Settings2, Smartphone, Usb, Wifi } from 'lucide-react'
+import { Columns2, Plus, Settings2, Smartphone, Usb, Wifi } from 'lucide-react'
 import { FixNote } from './FixNote'
 import type { CmdResult, DeviceInfo, MirrorOptions } from '@shared/types'
 import { UpdateRow } from './UpdateBox'
+import { isReady, MAX_SHOWN, phoneName } from '@shared/multi'
 
 function usePopover(): [boolean, (v: boolean) => void, React.RefObject<HTMLDivElement | null>] {
   const [open, setOpen] = useState(false)
@@ -24,11 +25,15 @@ interface Props {
   onSelect: (serial: string) => void
   options: MirrorOptions
   onOptions: (o: MirrorOptions) => void
+  /** Show the connected phones next to each other instead of one at a time. */
+  sideBySide: boolean
+  onSideBySide: () => void
   /** Info and actions about the selected phone (model chip, Wi-Fi switch), shown before the settings button. */
   extra?: React.ReactNode
 }
 
-export function TopBar({ devices, active, onSelect, options, onOptions, extra }: Props) {
+export function TopBar({ devices, active, onSelect, options, onOptions, sideBySide, onSideBySide, extra }: Props) {
+  const count = devices.filter(isReady).length
   return (
     <div className="topbar">
       <div className="logo">
@@ -54,13 +59,23 @@ export function TopBar({ devices, active, onSelect, options, onOptions, extra }:
           >
             <span className={`dot ${d.state !== 'device' ? 'warn' : ''}`} />
             {d.transport === 'wifi' ? <Wifi size={12} /> : <Usb size={12} />}
-            <span>{d.model}</span>
-            <span className="serial">{d.serial}</span>
+            <span>{phoneName(d, devices)}</span>
+            {devices.length === 1 && <span className="serial">{d.serial}</span>}
             {d.state !== 'device' && <span className="kind">{d.state}</span>}
           </div>
         ))}
         <ConnectButton />
       </div>
+      {count > 1 && (
+        <button
+          className={`iconbtn side-btn ${sideBySide ? 'on' : ''}`}
+          aria-pressed={sideBySide}
+          onClick={onSideBySide}
+          title={sideBySide ? 'Chỉ hiện máy đang chọn' : 'Hiện các điện thoại cạnh nhau; bấm vào máy nào thì các công cụ làm việc với máy đó'}
+        >
+          <Columns2 size={14} /> {sideBySide ? `Đang xem ${Math.min(count, MAX_SHOWN)} máy` : `Xem cả ${Math.min(count, MAX_SHOWN)} máy`}
+        </button>
+      )}
       {extra}
       <SettingsButton options={options} onOptions={onOptions} />
     </div>

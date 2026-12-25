@@ -3,6 +3,7 @@ import { ExternalLink, Loader2, Play, Smartphone, Square, X } from 'lucide-react
 import { freshRisk, type DeviceRun, type RunOptions, type Suite } from '@shared/automation'
 import type { DeviceInfo } from '@shared/types'
 import { autoStore } from '../lib/automation'
+import { phoneName } from '@shared/multi'
 import { ask } from '../lib/dialog'
 import { FixNote } from './FixNote'
 
@@ -48,7 +49,7 @@ export function MultiRunBox({ suite, opts, canRun, busy, onClose }: { suite: Sui
     setHtml('')
     setProgress([])
     setRunning(true)
-    autoStore.set({ running: true, unlocked: false, recording: false, inspecting: false, highlight: null })
+    autoStore.set({ running: true, runOn: [...picked], unlocked: false, recording: false, inspecting: false, highlight: null })
     try {
       await window.api.suite.runMulti([...picked], suite, opts)
     } catch (e) {
@@ -75,7 +76,7 @@ export function MultiRunBox({ suite, opts, canRun, busy, onClose }: { suite: Sui
           <div className="multi-devs">
             {devices.map((d) => (
               <label key={d.serial} className="mini-check">
-                <input type="checkbox" checked={picked.has(d.serial)} onChange={() => toggle(d.serial)} /> {d.model} <span className="muted">{d.serial}</span>
+                <input type="checkbox" checked={picked.has(d.serial)} onChange={() => toggle(d.serial)} /> {phoneName(d, devices)}
               </label>
             ))}
             {devices.length < 2 && <span className="muted">Cắm thêm điện thoại (hoặc kết nối qua Wi-Fi) để chạy song song.</span>}

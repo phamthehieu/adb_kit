@@ -1,5 +1,4 @@
 import type { VideoPacket } from '@shared/types'
-import { Msg, simple } from './control'
 
 /** Find the SPS NAL unit in an Annex-B buffer and build an `avc1.PPCCLL` codec string. */
 function codecFromConfig(config: Uint8Array): string {
@@ -44,7 +43,9 @@ export class H264Player {
     private readonly onFirstFrame: () => void,
     private readonly codecKind: 'h264' | 'h265' = 'h264',
     /** Called when this PC cannot decode the chosen codec. */
-    private readonly onUnsupported: () => void = () => {}
+    private readonly onUnsupported: () => void = () => {},
+    /** Ask the phone to start over with a picture that can be decoded on its own. */
+    private readonly askKeyFrame: () => void = () => {}
   ) {
     this.ctx = canvas.getContext('2d', { alpha: false, desynchronized: true })!
     this.fpsTimer = window.setInterval(() => {
@@ -113,6 +114,25 @@ export class H264Player {
   /** Newest decoded picture that is not painted yet. */
   private next: VideoFrame | null = null
   private raf = 0
+  private timer = 0
+  private lastPaint = 0
+  /** Paint no more often than this (0 = every picture); for a phone that is shown but not used. */
+  private gap = 0
+
+  setMaxFps(fps: number): void {
+    this.gap = fps ? 1000 / fps : 0
+  }
+
+  private schedule(): void {
+    if (this.raf || this.timer) return
+    const wait = this.gap ? this.lastPaint + this.gap - performance.now() : 0
+    if (wait <= 4) this.raf = requestAnimationFrame(this.paint)
+    else
+      this.timer = window.setTimeout(() => {
+        this.timer = 0
+        this.raf = requestAnimationFrame(this.paint)
+      }, wait)
+  }
 
   /**
    * Paint at most once per screen refresh, always the newest picture. On a slow PC the pictures in
@@ -120,6 +140,7 @@ export class H264Player {
    */
   private paint = (): void => {
     this.raf = 0
+    this.lastPaint = performance.now()
     const frame = this.next
     this.next = null
     if (!frame) return
@@ -139,7 +160,7 @@ export class H264Player {
     const now = performance.now()
     if (now - this.lastReset < 2000) return
     this.lastReset = now
-    window.api.mirror.control(simple(Msg.ResetVideo))
+    this.askKeyFrame()
   }
 
   private codecString(config: Uint8Array): string {
@@ -153,7 +174,7 @@ export class H264Player {
       output: (frame) => {
         this.next?.close()
         this.next = frame
-        if (!this.raf) this.raf = requestAnimationFrame(this.paint)
+        this.schedule()
         this.hasVideo = true
         this.frames++
         if (first) {
@@ -186,6 +207,7 @@ export class H264Player {
   dispose(): void {
     clearInterval(this.fpsTimer)
     cancelAnimationFrame(this.raf)
+    clearTimeout(this.timer)
     this.next?.close()
     this.next = null
     try {

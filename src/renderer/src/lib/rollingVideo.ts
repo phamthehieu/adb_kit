@@ -14,4 +14,4 @@ export function setRollingEnabled(on: boolean): void {
 }
 
 /** The last 30 s of the screen as MP4 clips, oldest first (more than one if the phone was rotated). */
-export const grabRolling = (): Promise<{ data: Uint8Array; startedAt: number; endedAt: number }[]> => window.api.mirror.replay()
+export const grabRolling = (serial: string): Promise<{ data: Uint8Array; startedAt: number; endedAt: number }[]> => window.api.mirror.replay(serial)

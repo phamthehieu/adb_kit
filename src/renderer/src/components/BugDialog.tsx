@@ -35,7 +35,7 @@ function suggestTitle(snap: BugSnap | null, pkg: string): string {
 export function BugDialog({ serial, onClose, preset }: { serial: string; onClose: () => void; preset?: BugPreset }) {
   const [snap, setSnap] = useState<BugSnap | null>(preset?.snap ?? null)
   const [clips, setClips] = useState<Clip[]>(preset?.clips ?? [])
-  const [trail] = useState(() => preset?.trail ?? recentTrail().map((t) => ({ at: t.at, text: describeStep(t.step) })))
+  const [trail] = useState(() => preset?.trail ?? recentTrail(serial).map((t) => ({ at: t.at, text: describeStep(t.step) })))
   const [error, setError] = useState('')
   const [title, setTitle] = useState(preset?.title ?? '')
   const [actual, setActual] = useState(preset?.actual ?? '')
@@ -65,7 +65,7 @@ export function BugDialog({ serial, onClose, preset }: { serial: string; onClose
         if (!done.current && snapId.current) void window.api.bug.discard(snapId.current)
       }
     }
-    void grabRolling().then((c) => alive && setClips(c)).catch(() => {})
+    void grabRolling(serial).then((c) => alive && setClips(c)).catch(() => {})
     window.api.bug
       .snap(serial)
       .then((s) => {

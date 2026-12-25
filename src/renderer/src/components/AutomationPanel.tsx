@@ -478,7 +478,7 @@ export function AutomationPanel({ serial }: { serial: string }) {
     const freshWarn = script.app ? freshRisk(opts.fresh, opts.freshPerms) : null
     if (freshWarn) risky.unshift(`Trước khi chạy: ${freshWarn} (${script.app})`)
     if (risky.length && !(await ask(`Kịch bản có ${risky.length} bước sẽ THAY ĐỔI dữ liệu / thiết lập trên điện thoại:\n\n${risky.join('\n')}`, { title: 'Chạy kịch bản', danger: true, ok: 'Vẫn chạy' }))) return
-    autoStore.set({ recording: false, inspecting: false, highlight: null, running: true, unlocked: false })
+    autoStore.set({ recording: false, inspecting: false, highlight: null, running: true, runOn: [serial], unlocked: false })
     setRunning(true)
     setStates({})
     setLog([])

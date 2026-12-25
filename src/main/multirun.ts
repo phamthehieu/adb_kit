@@ -21,7 +21,7 @@ export class MultiRun {
     private readonly serials: string[],
     private readonly suite: Suite,
     private readonly opts: RunOptions,
-    private readonly getSession: () => ScrcpySession | null,
+    private readonly getSession: (serial: string) => ScrcpySession | null,
     private readonly emit: (e: MultiEvent) => void,
     private readonly reportsRoot: string,
     private readonly templatesDir: string
@@ -57,7 +57,7 @@ export class MultiRun {
         serial,
         this.suite,
         this.opts,
-        this.getSession,
+        () => this.getSession(serial),
         (ev) => {
           this.dirty = true
           if (ev.kind === 'start') {

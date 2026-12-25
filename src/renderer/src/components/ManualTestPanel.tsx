@@ -108,7 +108,7 @@ export function ManualTestPanel({ serial }: { serial: string }) {
     let evidence: string | undefined
     let warn = ''
     try {
-      const videos = result === 'F' && opts.video ? await grabRolling().catch(() => []) : []
+      const videos = result === 'F' && opts.video ? await grabRolling(serial).catch(() => []) : []
       const ev = await window.api.manual.capture(serial, {
         kbkt: kbkt.file,
         sheet: cur.sheet,

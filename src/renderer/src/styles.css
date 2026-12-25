@@ -53,8 +53,8 @@ button, input, select { font: inherit; color: inherit; }
 }
 .tab:hover { color: var(--fg); }
 .tab.active { border-color: #2f6b4b; background: #10251b; color: var(--fg); }
-.tab .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
-.tab .dot.warn { background: var(--warn); }
+.tab .dot, .stage-name .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+.tab .dot.warn, .stage-name .dot.warn { background: var(--warn); }
 .tab .serial { color: var(--fg-mute); font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
 .tab .kind { font-size: 10px; text-transform: uppercase; color: var(--fg-mute); border: 1px solid var(--line-2); padding: 0 4px; border-radius: 4px; }
 
@@ -159,14 +159,27 @@ button.t-chip:hover { color: var(--fg); background: var(--bg-3); }
 select.input { padding-right: 4px; }
 
 /* ---------- device stage ---------- */
+.stages { flex: 1 1 0; min-width: 380px; display: flex; min-height: 0; }
+.stages.compact { flex: 0 0 auto; width: clamp(380px, 34vw, 560px); }
+.stages.compact:has(.stage.land) { flex: 1 1 0; }
+.stages.multi { min-width: calc(var(--phones) * 290px); }
+.stages.multi.compact { width: calc(var(--phones) * clamp(290px, 23vw, 400px)); }
+.stages.multi > .stage + .stage { border-left: 1px solid var(--line); }
+.stages.multi > .stage.on { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.stages.multi .phone { transition: box-shadow .15s; }
+.stages.multi > .stage.on .phone { box-shadow: 0 0 0 2px var(--accent), 0 20px 60px rgba(0, 0, 0, .6); }
+.stages.multi .zoom-btn { display: none; }
+.stage-name { position: absolute; top: 4px; left: 12px; right: 90px; display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--fg-dim); }
+.stage-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage.on > .stage-name b { color: var(--fg); }
+.stage-sel { flex: none; font-size: 11px; color: var(--accent); }
+.side-btn { flex: none; white-space: nowrap; }
 .stage {
-  flex: 1 1 0; min-width: 380px; display: flex; flex-direction: column; align-items: center;
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; padding: 26px 10px 8px; position: relative;
 }
-.stage.compact { flex: 0 0 auto; width: clamp(380px, 34vw, 560px); }
-.stage.compact-land { flex: 1 1 0; }
 /* Panels opened to the right of the phone (logcat, shell) */
-.workspace > .stage + .panel { border-right: none; border-left: 1px solid var(--line); }
+.workspace > .stages + .panel { border-right: none; border-left: 1px solid var(--line); }
 .device-row { display: flex; align-items: center; gap: 12px; flex: 1; min-height: 0; width: 100%; justify-content: center; }
 .screen-box { flex: 1 1 auto; width: 100%; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 12px; }
 /* Zoomed: scroll instead of clipping; margin:auto keeps the phone centred while it still fits. */
@@ -1393,7 +1406,7 @@ body.resizing-y, body.resizing-y * { cursor: row-resize !important; user-select:
 
 /* ================= UX pass: panel frame, focus, states ================= */
 .pshell { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-1); border-right: 1px solid var(--line); container-type: inline-size; }
-.workspace > .stage + .pshell { border-right: none; border-left: 1px solid var(--line); }
+.workspace > .stages + .pshell { border-right: none; border-left: 1px solid var(--line); }
 .workspace > .splitter + .pshell { border-left: none; }
 .pshell > .panel { flex: 1 1 0; border: 0; min-height: 0; }
 .ph-bar { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, var(--bg-2), var(--bg-1)); }
@@ -1471,7 +1484,7 @@ body.resizing-y, body.resizing-y * { cursor: row-resize !important; user-select:
 
 /* Opening / closing / switching a panel morphs the layout (see lib/motion.ts) instead of jumping.
    The phone keeps its natural size while its box shrinks, so it slides aside rather than squashing. */
-.workspace > .stage { view-transition-name: stage; }
+.workspace > .stages { view-transition-name: stage; }
 .workspace > .pshell, .workspace > .panel { view-transition-name: panel; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-group(stage), ::view-transition-group(panel) { animation-duration: .26s; animation-timing-function: var(--ease-out); }

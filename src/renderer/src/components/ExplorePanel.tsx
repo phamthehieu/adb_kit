@@ -25,7 +25,7 @@ export function ExplorePanel({ serial }: { serial: string }) {
     setErr('')
     setP(null)
     setRunning(true)
-    autoStore.set({ running: true, unlocked: false, recording: false, inspecting: false, highlight: null })
+    autoStore.set({ running: true, runOn: [serial], unlocked: false, recording: false, inspecting: false, highlight: null })
     try {
       await window.api.suite.explore(serial, pkg, { minutes, maxActions: Math.max(50, minutes * 60), avoid })
     } catch (e) {

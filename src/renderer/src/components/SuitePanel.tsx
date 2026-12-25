@@ -326,7 +326,7 @@ export function SuitePanel({ serial, opts, currentScriptPath, onEditScript }: Pr
     const freshWarn = apps.size ? freshRisk(suite.fresh, suite.freshPerms) : null
     if (freshWarn) risky.unshift(`Mỗi testcase: ${freshWarn} (${[...apps].join(', ')})`)
     if (risky.length && !(await ask(`Bộ test có ${risky.length} bước sẽ THAY ĐỔI dữ liệu / thiết lập trên điện thoại:\n\n${risky.slice(0, 15).join('\n')}${risky.length > 15 ? '\n…' : ''}`, { title: 'Chạy bộ test', danger: true, ok: 'Vẫn chạy' }))) return
-    autoStore.set({ running: true, unlocked: false, recording: false, inspecting: false, highlight: null })
+    autoStore.set({ running: true, runOn: [serial], unlocked: false, recording: false, inspecting: false, highlight: null })
     setRunning(true)
     setResult(null)
     setCases([])
